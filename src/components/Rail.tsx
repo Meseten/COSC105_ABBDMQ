@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   ChefHat,
   ClipboardList,
   Heart,
   MessagesSquare,
   NotebookPen,
+  PackageOpen,
+  Search,
   ShoppingCart,
   CircleHelp,
   Settings,
@@ -24,6 +27,7 @@ const GROUPS: {
       { href: "/", label: "Plan", Icon: NotebookPen },
       { href: "/saved", label: "Kitchen", Icon: ChefHat },
       { href: "/groceries", label: "Groceries", Icon: ShoppingCart },
+      { href: "/pantry", label: "Pantry", Icon: PackageOpen },
     ],
   },
   {
@@ -37,6 +41,8 @@ const GROUPS: {
     heading: "Together",
     items: [
       { href: "/community", label: "Community", Icon: Users },
+      { href: "/search", label: "Search", Icon: Search },
+      { href: "/notifications", label: "Notifications", Icon: Bell },
       { href: "/assistant", label: "Chef Pan", Icon: MessagesSquare },
     ],
   },

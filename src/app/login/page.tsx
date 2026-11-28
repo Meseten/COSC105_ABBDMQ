@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { db } from "@/lib/db";
+import { db, providerEnabled } from "@/lib/db";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PasswordInput from "@/components/PasswordInput";
@@ -18,6 +18,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [nickname, setNickname] = useState("");
   const [busy, setBusy] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
+  const [googleOff, setGoogleOff] = useState(false);
 
   const go = () => {
     toast.success(
@@ -59,25 +61,69 @@ export default function LoginPage() {
     }
   };
 
-  const google = async () => {
+  const resetPassword = async () => {
     const sb = db();
-    if (!sb) return;
+    if (!sb) return toast.error("Storage is not configured for this build.");
+    if (!email.trim()) return toast.error("Type the email on the account first.");
     setBusy(true);
     try {
+      const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      toast.success("Reset link sent. Check the inbox, then the spam folder.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not send the reset link.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const magicLink = async () => {
+    const sb = db();
+    if (!sb) return toast.error("Storage is not configured for this build.");
+    if (!email.trim()) return toast.error("Type your email first, then ask for the link.");
+    setBusy(true);
+    try {
+      const { error } = await sb.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: `${window.location.origin}/` },
+      });
+      if (error) throw error;
+      setLinkSent(true);
+      toast.success("Sign-in link sent. It works once and expires soon.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not send the link.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const google = async () => {
+    const sb = db();
+    if (!sb) return toast.error("Storage is not configured for this build.");
+    setBusy(true);
+    setGoogleOff(false);
+    try {
+      // A disabled provider answers with raw JSON on the Supabase domain, so ask
+      // first and explain it here instead of handing the browser that page.
+      if ((await providerEnabled("google")) === false) {
+        setGoogleOff(true);
+        setBusy(false);
+        return;
+      }
       const { error } = await sb.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: `${window.location.origin}/` },
+        options: { redirectTo: `${window.location.origin}/auth/callback` },
       });
       if (error) throw error;
     } catch (err) {
-      toast.error(
-        err instanceof Error && /provider/i.test(err.message)
-          ? "Google sign-in is not enabled yet. The project owner can switch it on in the Supabase dashboard."
-          : err instanceof Error
-            ? err.message
-            : "Could not start Google sign-in.",
-      );
       setBusy(false);
+      if (err instanceof Error && /provider|secret/i.test(err.message)) {
+        setGoogleOff(true);
+        return;
+      }
+      toast.error(err instanceof Error ? err.message : "Could not start Google sign-in.");
     }
   };
 
@@ -158,6 +204,19 @@ export default function LoginPage() {
           </button>
         </form>
 
+        {mode === "signin" && (
+          <p className="mt-2 text-right text-sm text-mute">
+            <button
+              type="button"
+              onClick={() => void resetPassword()}
+              disabled={busy}
+              className="font-bold text-herb underline underline-offset-4 hover:opacity-80"
+            >
+              Forgot your password?
+            </button>
+          </p>
+        )}
+
         <div className="my-6 flex items-center gap-3 text-xs text-mute">
           <span className="h-px flex-1 bg-line" />
           or
@@ -190,6 +249,26 @@ export default function LoginPage() {
             />
           </svg>
           Continue with Google
+        </button>
+
+        {googleOff && (
+          <p
+            role="status"
+            className="mt-2 rounded-sm border border-line bg-paper-deep px-3 py-2 text-xs text-mute"
+          >
+            Google sign-in is switched off for this project right now. Email and password
+            still work, and this button starts working once Google is enabled in Supabase
+            Authentication, Providers.
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void magicLink()}
+          disabled={busy}
+          className="mt-2 min-h-11 w-full rounded-sm border border-line px-4 py-3 text-sm font-bold transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+        >
+          {linkSent ? "Link sent, check your inbox" : "Email me a sign-in link instead"}
         </button>
 
         <p className="mt-6 text-sm text-mute">

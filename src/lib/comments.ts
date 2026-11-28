@@ -11,6 +11,7 @@ export type CommentRow = {
   created_at: string;
   parent_comment_id: string | null;
   cook_name: string | null;
+  cook_avatar_url: string | null;
   photo_url: string | null;
 };
 
@@ -20,13 +21,16 @@ export async function loadComments(postId: string): Promise<CommentRow[]> {
   if (!sb) return [];
   const { data } = await sb
     .from("post_comments")
-    .select("id, post_id, user_id, body, created_at, parent_comment_id, photo_url, profiles!post_comments_user_id_fkey(display_name)")
+    .select("id, post_id, user_id, body, created_at, parent_comment_id, photo_url, profiles!post_comments_user_id_fkey(display_name, avatar_url)")
     .eq("post_id", postId)
     .order("created_at", { ascending: true });
   if (!data) return [];
   return data.map((r) => {
     const row = r as unknown as {
-      profiles: { display_name: string | null } | { display_name: string | null }[] | null;
+      profiles:
+        | { display_name: string | null; avatar_url: string | null }
+        | { display_name: string | null; avatar_url: string | null }[]
+        | null;
     };
     const p = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
     return {
@@ -37,6 +41,7 @@ export async function loadComments(postId: string): Promise<CommentRow[]> {
       created_at: String(r.created_at),
       parent_comment_id: r.parent_comment_id ? String(r.parent_comment_id) : null,
       cook_name: p?.display_name ?? null,
+      cook_avatar_url: p?.avatar_url ? String(p.avatar_url) : null,
       photo_url: typeof r.photo_url === "string" && r.photo_url ? r.photo_url : null,
     };
   });

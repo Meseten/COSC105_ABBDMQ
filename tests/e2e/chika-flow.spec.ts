@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { openFirstBoard } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { createCook, openFirstBoard } from "./helpers";
 
 /*
  * Two real cooks meet on one board post: A chikas, B answers, A edits and
@@ -11,47 +11,34 @@ import { openFirstBoard } from "./helpers";
 const STAMP = Date.now().toString(36);
 const COOK_A = `e2e-alib-${STAMP}`;
 const COOK_B = `e2e-bayb-${STAMP}`;
-
-async function createCook(browser: Browser, name: string): Promise<Page> {
-  const page = await browser.newPage();
-  await page.goto("/login");
-  await page.getByRole("tab", { name: "Create account" }).click();
-  await page.getByLabel("Display name").fill(name);
-  await page.getByLabel("Email").fill(`${name}@e2e.coci.test`);
-  await page.getByLabel("Password", { exact: true }).fill("plums-in-the-basket");
-  await page.locator('form button[type="submit"]').click();
-  // the session lands in local storage on success, or stays empty when the
-  // project requires an email confirmation, which this suite cannot do
-  await expect
-    .poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith("auth-token"))), {
-      timeout: 15_000,
-      message: "session never appeared after signup",
-    })
-    .toBe(true);
-  return page;
-}
+// Unique wording per run so an older leftover thread is never answered by mistake.
+const CHIKA = `Trying this Saturday, bagoong ready ${STAMP}`;
+const CHIKA_EDITED = `Trying this Saturday, palengke run first ${STAMP}`;
+const ANSWER = `Kalabasa is in season, cheap win ${STAMP}`;
 
 test("two cooks chika, answer, edit, flag", async ({ browser }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(200_000);
   const a = await createCook(browser, COOK_A);
   const b = await createCook(browser, COOK_B);
 
   // A finds the board and leaves a chika
   await a.goto("/community");
   await openFirstBoard(a);
-  await a.getByLabel("Write a reply").fill("Trying this Saturday, bagoong ready.");
+  await a.getByLabel("Write a reply").fill(CHIKA);
   await a.getByRole("button", { name: "Chika", exact: true }).click();
   // match the posted paragraph, not the compose box that holds the same words
-  await expect(a.locator("p", { hasText: "Trying this Saturday, bagoong ready." }).first()).toBeVisible({ timeout: 10_000 });
+  await expect(a.locator("p", { hasText: CHIKA }).first()).toBeVisible({ timeout: 10_000 });
 
   // B answers A directly
   await b.goto("/community");
   await openFirstBoard(b);
-  await expect(b.locator("p", { hasText: "Trying this Saturday, bagoong ready." }).first()).toBeVisible({ timeout: 15_000 });
-  await b.getByRole("button", { name: /Answer this chika/ }).first().click();
-  await b.getByLabel("Write a reply").fill("Kalabasa is in season, cheap win.");
+  await expect(b.locator("p", { hasText: CHIKA }).first()).toBeVisible({ timeout: 15_000 });
+  // Answer the comment that belongs to this run, not an older lookalike.
+  const thread = b.locator("li", { hasText: CHIKA }).first();
+  await thread.getByRole("button", { name: /Answer this chika/ }).click();
+  await b.getByLabel("Write a reply").fill(ANSWER);
   await b.getByRole("button", { name: "Answer", exact: true }).click();
-  await expect(b.locator("p", { hasText: "Kalabasa is in season, cheap win." }).first()).toBeVisible({ timeout: 10_000 });
+  await expect(b.locator("p", { hasText: ANSWER }).first()).toBeVisible({ timeout: 10_000 });
 
   // A's bell rings for B's answer (the inbox fetches when the bell opens)
   await a.locator('summary[aria-label="Notifications"]').click();
@@ -59,9 +46,9 @@ test("two cooks chika, answer, edit, flag", async ({ browser }) => {
 
   // A edits the own chika inside the quarter hour window
   await a.getByRole("button", { name: "Edit this chika", exact: true }).first().click();
-  await a.getByLabel("Edit the chika text").fill("Trying this Saturday, palengke run first.");
+  await a.getByLabel("Edit the chika text").fill(CHIKA_EDITED);
   await a.getByRole("button", { name: "Keep" }).click();
-  await expect(a.locator("p", { hasText: "Trying this Saturday, palengke run first." }).first()).toBeVisible({ timeout: 10_000 });
+  await expect(a.locator("p", { hasText: CHIKA_EDITED }).first()).toBeVisible({ timeout: 10_000 });
 
   // B flags the chika
   await b.getByRole("button", { name: /Report this comment/ }).first().click();
@@ -69,13 +56,22 @@ test("two cooks chika, answer, edit, flag", async ({ browser }) => {
   await b.getByRole("button", { name: "Send report" }).click();
   await expect(b.getByText("Sent. The stewards will take a look.")).toBeVisible();
 
+  // cleanup on the page they are already on, both chikas go back
+  await b
+    .locator("li", { hasText: ANSWER })
+    .first()
+    .getByRole("button", { name: "Delete this chika" })
+    .click();
+  await expect(b.locator("p", { hasText: ANSWER })).toHaveCount(0, { timeout: 10_000 });
+
+  await a
+    .locator("li", { hasText: CHIKA_EDITED })
+    .first()
+    .getByRole("button", { name: "Delete this chika" })
+    .click();
+  await expect(a.locator("p", { hasText: CHIKA_EDITED })).toHaveCount(0, { timeout: 10_000 });
+
   // A as a regular member cannot open the desk
   await a.goto("/moderation");
   await expect(a.getByText("Stewards only")).toBeVisible();
-
-  // cleanup, A takes the chika back so the board stays tidy
-  await a.goto("/community");
-  await openFirstBoard(a);
-  await a.getByRole("button", { name: "Delete this chika" }).first().click();
-  await expect(a.getByText(/No chika yet|Chika \(0\)/)).toBeVisible({ timeout: 10_000 });
 });

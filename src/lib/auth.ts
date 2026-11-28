@@ -17,6 +17,7 @@ export interface Profile {
   role: "member" | "moderator" | "admin";
   bio: string;
   is_private: boolean;
+  avatar_url: string | null;
   default_household: number | null;
   default_budget: number | null;
   notif_follows: boolean;
@@ -89,6 +90,8 @@ function toProfile(row: Record<string, unknown>): Profile {
         : "member",
     bio: typeof row.bio === "string" ? row.bio : "",
     is_private: row.is_private === true,
+    avatar_url:
+      typeof row.avatar_url === "string" && row.avatar_url ? row.avatar_url : null,
     default_household:
       typeof row.default_household === "number" ? row.default_household : null,
     default_budget: typeof row.default_budget === "number" ? row.default_budget : null,
@@ -106,7 +109,7 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await sb
     .from("profiles")
     .select(
-      "id, display_name, xp, streak_days, last_plan_date, plan_count, share_count, badges, role, bio, is_private, default_household, default_budget, notif_follows, notif_likes, notif_comments, notif_saves",
+      "id, display_name, xp, streak_days, last_plan_date, plan_count, share_count, badges, role, bio, is_private, avatar_url, default_household, default_budget, notif_follows, notif_likes, notif_comments, notif_saves",
     )
     .eq("id", userId)
     .maybeSingle();
@@ -160,6 +163,15 @@ export function useProfile(): {
     setLoading(true);
     void refresh().finally(() => setLoading(false));
   }, [session, refresh]);
+
+  // Avatar and profile edits happen in one panel but show in the header too.
+  useEffect(() => {
+    const onProfileChange = () => void refresh();
+    window.addEventListener("coci:profile-updated", onProfileChange);
+    return () => {
+      window.removeEventListener("coci:profile-updated", onProfileChange);
+    };
+  }, [refresh]);
 
   return { profile, loading, refresh };
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import Masthead from "@/components/Masthead";
 import BackButton from "@/components/BackButton";
@@ -20,6 +21,8 @@ import { getSignedInUserId } from "@/lib/plans";
 import { pesos } from "@/lib/types";
 import toast from "react-hot-toast";
 import { Lock } from "lucide-react";
+import Avatar from "@/components/Avatar";
+import CociLogo from "@/components/CociLogo";
 
 export default function CookPage() {
   const params = useParams<{ id: string }>();
@@ -27,7 +30,9 @@ export default function CookPage() {
   const router = useRouter();
   const session = useSession();
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
-  const [cook, setCook] = useState<(CookRow & { bio: string }) | null>(null);
+  const [cook, setCook] = useState<
+    (CookRow & { bio: string; avatar_url: string | null }) | null
+  >(null);
   const [missing, setMissing] = useState(false);
   const [following, setFollowingState] = useState(false);
   const [crew, setCrew] = useState({ following: 0, followers: 0 });
@@ -41,11 +46,11 @@ export default function CookPage() {
     if (!sb) return;
     void sb
       .from("profiles")
-      .select("id, display_name, xp, plan_count, streak_days, is_private, bio")
+      .select("id, display_name, xp, plan_count, streak_days, is_private, bio, avatar_url")
       .eq("id", cookId)
       .maybeSingle()
       .then(({ data }) => {
-        if (data) setCook(data as CookRow & { bio: string });
+        if (data) setCook(data as CookRow & { bio: string; avatar_url: string | null });
         else if (!data) setMissing(true);
       });
     void loadCrewCounts(cookId).then(setCrew);
@@ -150,9 +155,7 @@ export default function CookPage() {
             <section className="index-card mt-4 p-5 sm:p-7">
               <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:items-start sm:text-left">
                 <span className="story-ring block shrink-0 rounded-full p-[3px]">
-                  <span className="flex size-[74px] items-center justify-center rounded-full bg-paper-deep font-display text-2xl font-bold">
-                    {cook.display_name.slice(0, 1).toUpperCase()}
-                  </span>
+                  <Avatar name={cook.display_name} url={cook.avatar_url} size={74} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <h1 className="truncate font-display text-xl font-semibold">
@@ -230,10 +233,31 @@ export default function CookPage() {
                     When they post to the board, their plans pile up here.
                   </p>
                 ) : (
-                  <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {plans.map((plan) => (
-                      <li key={plan.id} className="index-card flex flex-col p-4">
-                        <h3 className="font-display text-lg font-semibold">{plan.title}</h3>
+                      <li key={plan.id} className="index-card flex flex-col p-2.5">
+                        <Link
+                          href={`/community/${plan.id}`}
+                          tabIndex={-1}
+                          aria-hidden="true"
+                          className="block"
+                        >
+                          {plan.photo_url ? (
+                            <Image
+                              src={plan.photo_url}
+                              alt=""
+                              width={400}
+                              height={400}
+                              sizes="(max-width: 640px) 50vw, 33vw"
+                              className="aspect-square w-full rounded-sm object-cover"
+                            />
+                          ) : (
+                            <span className="flex aspect-square w-full items-center justify-center rounded-sm bg-paper-deep">
+                              <CociLogo className="size-10 opacity-25" />
+                            </span>
+                          )}
+                        </Link>
+                        <h3 className="mt-2 font-display text-sm font-semibold">{plan.title}</h3>
                         <p className="mt-1 text-sm text-mute">
                           {plan.plan.mealPlan.length}{" "}
                           {plan.plan.mealPlan.length === 1 ? "day" : "days"} ·{" "}
@@ -245,12 +269,12 @@ export default function CookPage() {
                             <Lock className="size-3" aria-hidden="true" /> comares only
                           </p>
                         )}
-                        <div className="mt-3 flex items-center gap-2">
+                        <div className="mt-2 flex items-center gap-1.5">
                           <Link
                             href={`/community/${plan.id}`}
-                            className="min-h-10 flex-1 rounded-sm border border-line bg-card px-3 py-2 text-center text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+                            className="min-h-9 flex-1 rounded-sm border border-line bg-card px-2 py-1.5 text-center text-xs font-bold transition-colors hover:border-herb hover:text-herb"
                           >
-                            Open the plan
+                            Open
                           </Link>
                           <button
                             type="button"

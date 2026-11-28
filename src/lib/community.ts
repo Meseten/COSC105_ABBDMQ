@@ -12,12 +12,16 @@ export interface PublicPlan {
   like_count: number;
   user_id: string;
   cook_name: string | null;
+  cook_avatar: string | null;
   visibility: "public" | "buddies";
   photo_url: string | null;
+  tags: string[];
+  view_count: number;
   liked: boolean;
 }
 
-const PAGE_SIZE = 24;
+export const BOARD_PAGE_SIZE = 12;
+export type BoardSort = "new" | "loved" | "trending";
 
 /**
  * Fetches the public recipe board with my likes marked.
@@ -26,17 +30,21 @@ const PAGE_SIZE = 24;
 export async function loadPublicPlans(
   userId: string | null,
   page = 0,
-  sort: "new" | "loved" = "new",
+  sort: BoardSort = "new",
 ): Promise<PublicPlan[]> {
   const sb = db();
   if (!sb) return [];
 
-  const from = page * PAGE_SIZE;
+  const from = page * BOARD_PAGE_SIZE;
   const { data, error } = await sb
     .from("shared_plans")
-    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url")
-    .order(sort === "loved" ? "like_count" : "created_at", { ascending: false })
-    .range(from, from + PAGE_SIZE - 1);
+    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count")
+    .order(
+      sort === "loved" ? "like_count" : sort === "trending" ? "view_count" : "created_at",
+      { ascending: false },
+    )
+    .order("created_at", { ascending: false })
+    .range(from, from + BOARD_PAGE_SIZE - 1);
   if (error || !data) return [];
 
   const rows = data as Record<string, unknown>[];
@@ -52,13 +60,21 @@ export async function loadPublicPlans(
     liked = new Set((likes ?? []).map((l) => String(l.plan_id)));
   }
 
-  let cooks = new Map<string, string>();
+  let cooks = new Map<string, { name: string; avatar: string | null }>();
   if (rows.length) {
     const { data: cookRows } = await sb
       .from("profiles")
-      .select("id, display_name")
+      .select("id, display_name, avatar_url")
       .in("id", [...new Set(rows.map((r) => String(r.user_id)))]);
-    cooks = new Map((cookRows ?? []).map((c) => [String(c.id), String(c.display_name)]));
+    cooks = new Map(
+      (cookRows ?? []).map((c) => [
+        String(c.id),
+        {
+          name: String(c.display_name ?? ""),
+          avatar: c.avatar_url ? String(c.avatar_url) : null,
+        },
+      ]),
+    );
   }
 
   const unsorted = rows.map((r) => ({
@@ -68,9 +84,12 @@ export async function loadPublicPlans(
     plan: r.plan as MealPlanResult,
     like_count: typeof r.like_count === "number" ? r.like_count : 0,
     user_id: String(r.user_id ?? ""),
-    cook_name: cooks.get(String(r.user_id ?? "")) ?? null,
+    cook_name: cooks.get(String(r.user_id ?? ""))?.name ?? null,
+    cook_avatar: cooks.get(String(r.user_id ?? ""))?.avatar ?? null,
     visibility: r.visibility === "buddies" ? ("buddies" as const) : ("public" as const),
     photo_url: typeof r.photo_url === "string" && r.photo_url ? r.photo_url : null,
+    tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+    view_count: Number(r.view_count ?? 0),
     liked: liked.has(String(r.id)),
   }));
   return sort === "loved"
@@ -88,11 +107,17 @@ export async function loadOnePublicPlan(
   if (!sb) return null;
   const { data, error } = await sb
     .from("shared_plans")
-    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url")
+    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count")
     .eq("id", id)
     .maybeSingle();
   if (error || !data) return null;
   const row = data as Record<string, unknown>;
+  const { data: owner } = await sb
+    .from("profiles")
+    .select("display_name, avatar_url")
+    .eq("id", String(row.user_id))
+    .maybeSingle();
+  const cook = owner as { display_name?: string | null; avatar_url?: string | null } | null;
   let liked = false;
   if (userId) {
     const { data: mine } = await sb
@@ -110,11 +135,43 @@ export async function loadOnePublicPlan(
     plan: row.plan as MealPlanResult,
     like_count: typeof row.like_count === "number" ? row.like_count : 0,
     user_id: String(row.user_id ?? ""),
-    cook_name: null,
+    cook_name: cook?.display_name ?? null,
+    cook_avatar: cook?.avatar_url ? String(cook.avatar_url) : null,
     visibility: row.visibility === "buddies" ? ("buddies" as const) : ("public" as const),
     photo_url: typeof row.photo_url === "string" && row.photo_url ? row.photo_url : null,
+    tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+    view_count: Number(row.view_count ?? 0),
     liked,
   };
+}
+
+/** Every open is counted once per visit by the caller, never by the browser timer. */
+export async function bumpPostView(id: string): Promise<void> {
+  const sb = db();
+  if (!sb) return;
+  await sb.rpc("bump_post_view", { p_post: id });
+}
+
+/** Owner edits: title, audience, tags. RLS keeps it to the owner. */
+export async function updateSharedPlan(
+  id: string,
+  patch: {
+    title?: string;
+    visibility?: "public" | "buddies";
+    tags?: string[];
+    photo_url?: string | null;
+  },
+): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Storage not configured.");
+  const clean = { ...patch };
+  if (clean.title !== undefined) clean.title = clean.title.trim().slice(0, 80);
+  if (clean.title !== undefined && clean.title.length < 3) {
+    throw new Error("Give the post a title of at least 3 characters.");
+  }
+  if (clean.tags) clean.tags = clean.tags.slice(0, 6);
+  const { error } = await sb.from("shared_plans").update(clean).eq("id", id);
+  if (error) throw new Error(error.message);
 }
 
 export async function toggleLike(
@@ -161,6 +218,7 @@ export async function sharePlan(
   title: string,
   visibility: "public" | "buddies" = "public",
   photoUrl?: string,
+  tags: string[] = [],
 ): Promise<string> {
   const sb = db();
   if (!sb) throw new Error("Sign in first to post recipes.");
@@ -170,15 +228,17 @@ export async function sharePlan(
   });
   if (error) throw new Error(error.message);
   const id = String(data);
-  if (photoUrl) {
-    await sb.from("shared_plans").update({ photo_url: photoUrl }).eq("id", id);
-  }
-  if (visibility === "buddies") {
-    const { error: visError } = await sb
+  const patch: Record<string, unknown> = {};
+  if (photoUrl) patch.photo_url = photoUrl;
+  if (visibility === "buddies") patch.visibility = "buddies";
+  const cleanTags = tags.map((t) => t.trim().toLowerCase()).filter(Boolean).slice(0, 6);
+  if (cleanTags.length) patch.tags = cleanTags;
+  if (Object.keys(patch).length) {
+    const { error: patchError } = await sb
       .from("shared_plans")
-      .update({ visibility: "buddies" })
+      .update(patch)
       .eq("id", id);
-    if (visError) {
+    if (patchError) {
       await sb.from("shared_plans").delete().eq("id", id);
       throw new Error("Could not set who sees this board. Try again.");
     }

@@ -30,7 +30,7 @@ export default function ChefDock() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
-  const { turns, busy, ask, bottomRef } = useChefChat();
+  const { turns, busy, ask, clear, bottomRef } = useChefChat();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fabRef = useRef<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
@@ -85,6 +85,13 @@ export default function ChefDock() {
                 here to cook with you, anywhere
               </p>
             </div>
+            <button
+              type="button"
+              onClick={clear}
+              className="rounded-sm px-2 py-1 text-xs font-bold text-mute transition-colors hover:text-brake"
+            >
+              Clear
+            </button>
             <button
               type="button"
               onClick={close}

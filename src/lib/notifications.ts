@@ -72,31 +72,35 @@ export async function loadInbox(userId: string, limit = 20): Promise<Notificatio
   if (!sb) return [];
   const { data } = await sb
     .from("notifications")
-    .select(
-      "id, kind, is_read, created_at, actor_id, post_id, actors(display_name), posts(title)",
-    )
+    .select("id, kind, is_read, created_at, actor_id, post_id")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(limit);
   if (!data) return [];
-  return data.map((r) => {
-    const row = r as unknown as {
-      actors: { display_name: string | null } | { display_name: string | null }[] | null;
-      posts: { title: string | null } | { title: string | null }[] | null;
-    };
-    const a = Array.isArray(row.actors) ? row.actors[0] : row.actors;
-    const p = Array.isArray(row.posts) ? row.posts[0] : row.posts;
-    return {
-      id: String(r.id),
-      kind: String(r.kind) as NotificationKind,
-      is_read: Boolean(r.is_read),
-      created_at: String(r.created_at),
-      actor_id: String(r.actor_id),
-      actor_name: a?.display_name ?? null,
-      post_id: r.post_id ? String(r.post_id) : null,
-      post_title: p?.title ?? null,
-    };
-  });
+  const actorIds = [...new Set(data.map((r) => String(r.actor_id)))];
+  const postIds = [...new Set(data.filter((r) => r.post_id).map((r) => String(r.post_id)))];
+  // Separate reads keep the inbox working even when PostgREST has just seen a
+  // schema change and its embedded-relationship cache is stale.
+  const [people, posts] = await Promise.all([
+    actorIds.length
+      ? sb.from("profiles").select("id, display_name").in("id", actorIds)
+      : Promise.resolve({ data: [] as { id: string; display_name: string | null }[] }),
+    postIds.length
+      ? sb.from("shared_plans").select("id, title").in("id", postIds)
+      : Promise.resolve({ data: [] as { id: string; title: string | null }[] }),
+  ]);
+  const names = new Map((people.data ?? []).map((p) => [String(p.id), p.display_name ?? null]));
+  const titles = new Map((posts.data ?? []).map((p) => [String(p.id), p.title ?? null]));
+  return data.map((r) => ({
+    id: String(r.id),
+    kind: String(r.kind) as NotificationKind,
+    is_read: Boolean(r.is_read),
+    created_at: String(r.created_at),
+    actor_id: String(r.actor_id),
+    actor_name: names.get(String(r.actor_id)) ?? null,
+    post_id: r.post_id ? String(r.post_id) : null,
+    post_title: r.post_id ? (titles.get(String(r.post_id)) ?? null) : null,
+  }));
 }
 
 /** Clear the badge after reading. */
@@ -104,4 +108,11 @@ export async function markAllRead(userId: string): Promise<void> {
   const sb = db();
   if (!sb) return;
   await sb.from("notifications").update({ is_read: true }).eq("user_id", userId).eq("is_read", false);
+}
+
+/** Marks one ping, used by the inbox page. */
+export async function markRead(id: string): Promise<void> {
+  const sb = db();
+  if (!sb) return;
+  await sb.from("notifications").update({ is_read: true }).eq("id", id);
 }

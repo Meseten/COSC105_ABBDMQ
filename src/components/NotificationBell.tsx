@@ -128,6 +128,13 @@ export default function NotificationBell() {
             ))}
           </ul>
         )}
+        <Link
+          href="/notifications"
+          onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}
+          className="mt-1 block rounded px-2 py-2 text-center text-xs font-bold text-herb transition-colors hover:bg-paper-deep"
+        >
+          Open the full inbox
+        </Link>
       </div>
     </details>
   );

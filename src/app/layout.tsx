@@ -6,6 +6,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import ChefDock from "@/components/ChefDock";
 import MobileTabBar from "@/components/MobileTabBar";
+import ServiceWorker from "@/components/ServiceWorker";
 
 const fraunces = Fraunces({
   variable: "--font-fraunces",
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
   description:
     "List the ingredients you already have, set a budget, and coci drafts a day-by-day meal plan plus a shopping list of what's missing.",
   applicationName: "coci",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   openGraph: {
     type: "website",
     siteName: "coci",
@@ -86,6 +88,7 @@ export default function RootLayout({
         {children}
         <MobileTabBar />
         <ChefDock />
+        <ServiceWorker />
         <Analytics />
         <SpeedInsights />
         <Toaster

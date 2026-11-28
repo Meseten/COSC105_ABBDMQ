@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { PanMascot } from "@/components/ChefDock";
 import { QUICK_ASKS, useChefChat } from "@/lib/chef-chat";
 
 export default function AssistantPage() {
-  const { turns, busy, ask, bottomRef } = useChefChat();
+  const { turns, busy, ask, clear, bottomRef } = useChefChat();
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -28,6 +29,18 @@ export default function AssistantPage() {
     });
   };
 
+  const lastAnswer = [...(turns ?? [])].reverse().find((t) => t.role === "assistant");
+
+  const copyLast = async () => {
+    if (!lastAnswer) return;
+    try {
+      await navigator.clipboard.writeText(lastAnswer.content);
+      toast.success("Answer copied.");
+    } catch {
+      toast.error("The browser blocked the copy.");
+    }
+  };
+
   return (
     <>
       <Masthead />
@@ -43,6 +56,23 @@ export default function AssistantPage() {
             A home cook on call: recipe help, swaps, food-safety gut checks, and how to
             stretch a peso. On other pages, tap the pan in the corner to bring me along.
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void copyLast()}
+              disabled={!lastAnswer}
+              className="min-h-10 rounded-sm border border-line bg-card px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+            >
+              Copy last answer
+            </button>
+            <button
+              type="button"
+              onClick={clear}
+              className="min-h-10 rounded-sm border border-line px-4 text-sm font-bold text-mute transition-colors hover:border-brake hover:text-brake"
+            >
+              Clear chat
+            </button>
+          </div>
         </section>
 
         {turns === null ? (

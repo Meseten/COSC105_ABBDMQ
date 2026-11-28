@@ -62,12 +62,46 @@ body {
   font-family: var(--font-body);
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+  /* A phone app owns the scroll: no rubber-band of the page behind a sheet. */
+  overscroll-behavior-y: none;
+  text-rendering: optimizeLegibility;
 }
 
 /* Visible keyboard focus everywhere (antislop R-32). */
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* Touch habits: no grey tap flash, no delayed taps, no long-press text
+   selection on the app chrome (content text stays selectable). */
+a,
+button,
+summary,
+[role="tab"],
+[role="menuitem"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.app-chrome,
+.app-chrome * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Sheets and menus rise from the edge on phones, sit in place on desktop. */
+@keyframes pp-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-sheet {
+  animation: pp-sheet-up 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Skip link: only renders on first Tab, jumps past the entire header. */
@@ -142,7 +176,17 @@ textarea::placeholder {
    desktop keeps light chrome. */
 @media (max-width: 1023.98px) {
   main {
-    padding-bottom: 7.5rem;
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  #pp-main {
+    scroll-margin-top: 4.25rem;
+  }
+  /* Phones read like an app surface: softer cards, no taped index strip. */
+  .index-card {
+    border-radius: 14px;
+  }
+  .index-card::before {
+    display: none;
   }
 }
 

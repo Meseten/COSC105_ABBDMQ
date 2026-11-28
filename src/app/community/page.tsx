@@ -2,16 +2,25 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { getSignedInUserId } from "@/lib/plans";
-import { loadPublicPlans, toggleLike, type PublicPlan } from "@/lib/community";
+import {
+  BOARD_PAGE_SIZE,
+  loadPublicPlans,
+  toggleLike,
+  type BoardSort,
+  type PublicPlan,
+} from "@/lib/community";
+import { BOARD_TAGS } from "@/lib/tags";
 import { db } from "@/lib/db";
 import { useSession } from "@/lib/auth";
 import { Share2, Bookmark } from "lucide-react";
 import { savedPostIds, saveBoard, unsaveBoard } from "@/lib/saves";
 import { pesos } from "@/lib/types";
+import Avatar from "@/components/Avatar";
 
 interface LeaderRow {
   id: string;
@@ -20,6 +29,7 @@ interface LeaderRow {
   plan_count: number;
   streak_days: number;
   is_private: boolean;
+  avatar_url: string | null;
 }
 
 function when(iso: string): string {
@@ -42,11 +52,20 @@ export default function CommunityPage() {
   const [maxBudget, setMaxBudget] = useState(0);
   const [maxDays, setMaxDays] = useState(0);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<"new" | "loved">("new");
+  const [sort, setSort] = useState<BoardSort>("new");
+  const [tag, setTag] = useState("");
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [board, setBoard] = useState<LeaderRow[]>([]);
   const [burst, setBurst] = useState<{ id: string; key: number } | null>(null);
   const [shelved, setShelved] = useState<Set<string>>(new Set());
   const tapAt = useRef(0);
+
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tag");
+    if (t) setTag(t);
+  }, []);
 
   useEffect(() => {
     if (session === undefined) return;
@@ -57,6 +76,8 @@ export default function CommunityPage() {
       const list = await loadPublicPlans(uid, 0, sort);
       if (!alive) return;
       setRows(list);
+      setPage(0);
+      setHasMore(list.length >= BOARD_PAGE_SIZE);
       setShelved(await savedPostIds(list.map((l) => l.id), uid));
       const sb = db();
       if (uid) {
@@ -73,7 +94,7 @@ export default function CommunityPage() {
       if (sb) {
         void sb
           .from("profiles")
-          .select("id, display_name, xp, plan_count, streak_days, is_private")
+          .select("id, display_name, xp, plan_count, streak_days, is_private, avatar_url")
           .gt("xp", 0)
           .order("xp", { ascending: false })
           .limit(8)
@@ -100,13 +121,33 @@ export default function CommunityPage() {
     .filter((r) =>
       maxBudget > 0 ? r.plan.financialSummary.totalEstimatedCost <= maxBudget : true,
     )
+    .filter((r) => (tag ? r.tags.includes(tag) : true))
     .filter((r) =>
       query.trim()
-        ? (r.title + " " + (r.cook_name ?? ""))
+        ? (r.title + " " + (r.cook_name ?? "") + " " + r.tags.join(" "))
             .toLowerCase()
             .includes(query.trim().toLowerCase())
         : true,
     ) ?? null;
+
+  const loadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const next = page + 1;
+      const list = await loadPublicPlans(userId, next, sort);
+      setRows((prev) => [...(prev ?? []), ...list]);
+      setPage(next);
+      setHasMore(list.length >= BOARD_PAGE_SIZE);
+      const ids = await savedPostIds(
+        list.map((l) => l.id),
+        userId,
+      );
+      setShelved((prev) => new Set([...prev, ...ids]));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   // Two taps inside the window read as "heart it" like the feeds do.
   const tapCard = (plan: PublicPlan) => {
@@ -164,14 +205,14 @@ export default function CommunityPage() {
               they ate each night. Tap the heart so they know it helped.
             </p>
           </div>
-          <div className="mt-4 flex shrink-0 flex-wrap items-center gap-3 sm:mt-0">
+          <div className="mt-4 flex w-full flex-wrap items-center gap-2 sm:mt-0 sm:w-auto sm:gap-3">
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search the board..."
               aria-label="Search the community board"
-              className="h-10 w-44 px-3 text-sm"
+              className="h-10 w-full px-3 text-sm sm:w-44"
             />
            <div className="flex overflow-hidden rounded-sm border border-line" role="group" aria-label="Sort the board">
               <button
@@ -194,7 +235,30 @@ export default function CommunityPage() {
               >
                 Most loved
               </button>
+              <button
+                type="button"
+                aria-pressed={sort === "trending"}
+                onClick={() => setSort("trending")}
+                className={`min-h-10 border-l border-line px-3 text-sm font-bold transition-colors ${
+                  sort === "trending" ? "bg-herb text-paper" : "bg-card text-mute hover:text-herb"
+                }`}
+              >
+                Trending
+              </button>
             </div>
+            <select
+              value={tag}
+              onChange={(e) => setTag(e.target.value)}
+              aria-label="Filter by tag"
+              className="h-10 px-2 text-sm"
+            >
+              <option value="">Any tag</option>
+              {BOARD_TAGS.map((t) => (
+                <option key={t} value={t}>
+                  #{t}
+                </option>
+              ))}
+            </select>
             <div
               className="flex overflow-hidden rounded-sm border border-line"
               role="group"
@@ -266,9 +330,7 @@ export default function CommunityPage() {
                   className="group flex flex-col items-center gap-1.5"
                 >
                   <span className="story-ring block rounded-full p-[2.5px] transition-transform group-hover:scale-105 group-focus-visible:scale-105">
-                    <span className="flex size-[52px] items-center justify-center rounded-full bg-paper-deep font-display text-lg font-bold">
-                      {(cook.display_name || "?").slice(0, 1).toUpperCase()}
-                    </span>
+                    <Avatar name={cook.display_name} url={cook.avatar_url} size={52} />
                   </span>
                   <span className="block w-[68px] truncate text-center text-[11px] font-bold text-mute">
                     {cook.display_name}
@@ -323,12 +385,7 @@ export default function CommunityPage() {
                     className="flex min-w-0 items-center gap-2"
                     title="Open their kitchen"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="flex size-7 shrink-0 items-center justify-center rounded-full bg-paper-deep text-xs font-bold"
-                    >
-                      {(plan.cook_name || "?").slice(0, 1).toUpperCase()}
-                    </span>
+                    <Avatar name={plan.cook_name} url={plan.cook_avatar} size={28} />
                     <span className="truncate text-xs font-bold hover:text-herb">
                       {plan.cook_name ?? "A cook here"}
                     </span>
@@ -336,7 +393,8 @@ export default function CommunityPage() {
                   <p className="shrink-0 text-xs text-mute">{when(plan.created_at)}</p>
                 </div>
                 <h2 className="mt-2 font-display text-lg font-semibold">{plan.title}</h2>
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-mute">
+                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-mute">
+                  {plan.view_count > 0 && <span>{plan.view_count} views ·</span>}
                   {plan.visibility === "buddies" && (
                     <span className="flex items-center gap-1 rounded bg-paper-deep px-1.5 py-0.5 text-[10px] font-bold text-sun">
                       <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3">
@@ -354,11 +412,22 @@ export default function CommunityPage() {
                 <p className="mt-2 text-sm">
                   {plan.plan.mealPlan[0]?.meals?.dinner?.name ?? "Nothing set yet"} on the first night
                 </p>
+                {plan.tags.length > 0 && (
+                  <p className="mt-1.5 flex flex-wrap gap-1">
+                    {plan.tags.map((t) => (
+                      <span key={t} className="rounded bg-paper-deep px-1.5 py-0.5 text-[10px] font-bold text-mute">
+                        #{t}
+                      </span>
+                    ))}
+                  </p>
+                )}
                 {plan.photo_url && (
-                  <img
+                  <Image
                     src={plan.photo_url}
                     alt={`Photo of ${plan.title}`}
-                    loading="lazy"
+                    width={600}
+                    height={300}
+                    sizes="(max-width: 640px) 100vw, 33vw"
                     className="mt-2 h-36 w-full rounded-sm object-cover"
                   />
                 )}
@@ -451,6 +520,19 @@ export default function CommunityPage() {
               </li>
             ))}
           </ul>
+        )}
+
+        {shown && shown.length > 0 && hasMore && (
+          <div className="mb-10 mt-5 flex justify-center">
+            <button
+              type="button"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              className="min-h-11 rounded-sm border border-line bg-card px-6 text-sm font-bold transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+            >
+              {loadingMore ? "Bringing more..." : "Load more boards"}
+            </button>
+          </div>
         )}
       </main>
       <Footer />

@@ -3,46 +3,28 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { CheckCircle2, Circle, Copy, Printer, ShoppingCart } from "lucide-react";
+import { ArchiveRestore, CheckCircle2, Circle, Copy, Printer, ShoppingCart } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { loadPlans } from "@/lib/plans";
+import { loadChecks, saveChecks } from "@/lib/grocery";
+import { restockPantry } from "@/lib/pantry";
 import { pesos, type SavedPlan } from "@/lib/types";
-
-const CHECK_KEY = "pantrypal.grocery.v1";
-
-function pickedMapFor(planId: string): string[] {
-  try {
-    const all = JSON.parse(window.localStorage.getItem(CHECK_KEY) ?? "{}");
-    const val = all[planId];
-    return Array.isArray(val) ? (val as string[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writePicked(planId: string, names: string[]): void {
-  try {
-    const all = JSON.parse(window.localStorage.getItem(CHECK_KEY) ?? "{}");
-    all[planId] = names;
-    window.localStorage.setItem(CHECK_KEY, JSON.stringify(all));
-  } catch {
-    // storage blocked; list still shows unchecked
-  }
-}
 
 export default function GroceriesPage() {
   const [plans, setPlans] = useState<SavedPlan[] | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    void loadPlans().then((list) => {
+    void loadPlans().then(async (list) => {
       const withList = list.filter((p) => p.plan.shoppingList.length > 0);
       setPlans(withList);
       if (withList.length > 0) {
         setPlanId(withList[0].id);
-        setPicked(pickedMapFor(withList[0].id));
+        setPicked(await loadChecks(withList[0].id));
+        setReady(true);
       }
     });
   }, []);
@@ -53,11 +35,12 @@ export default function GroceriesPage() {
   const total = items.reduce((acc, i) => acc + i.estimatedCost, 0);
 
   const toggle = (name: string) => {
+    if (!ready) return;
     const next = picked.includes(name)
       ? picked.filter((n) => n !== name)
       : [...picked, name];
     setPicked(next);
-    if (planId) writePicked(planId, next);
+    if (planId) void saveChecks(planId, next);
     if (next.length === items.length && items.length > 0) {
       toast.success("Basket complete. Magluto na!");
     }
@@ -104,7 +87,12 @@ export default function GroceriesPage() {
                 value={planId ?? ""}
                 onChange={(e) => {
                   setPlanId(e.target.value);
-                  setPicked(pickedMapFor(e.target.value));
+                  setPicked([]);
+                  setReady(false);
+                  void loadChecks(e.target.value).then((names) => {
+                    setPicked(names);
+                    setReady(true);
+                  });
                 }}
                 className="h-11 max-w-md px-3 text-base font-normal"
               >
@@ -145,6 +133,7 @@ export default function GroceriesPage() {
                         <button
                           type="button"
                           aria-pressed={done}
+                          disabled={!ready}
                           onClick={() => toggle(item.itemName)}
                           className={`flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left transition-colors ${
                             done ? "text-mute" : "hover:bg-paper-deep"
@@ -176,7 +165,7 @@ export default function GroceriesPage() {
                       const all = items.map((i) => i.itemName);
                       const next = all.every((n) => picked.includes(n)) ? [] : all;
                       setPicked(next);
-                      writePicked(planId, next);
+                      void saveChecks(planId, next);
                     }}
                     className="min-h-11 rounded-sm border border-line bg-card px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
                   >
@@ -209,6 +198,26 @@ export default function GroceriesPage() {
                   >
                     <Printer className="size-4" aria-hidden="true" />
                     Print
+                  </button>
+                  <button
+                    type="button"
+                    disabled={picked.length === 0}
+                    onClick={async () => {
+                      try {
+                        const added = await restockPantry(picked);
+                        toast.success(
+                          added
+                            ? `${added} ${added === 1 ? "item" : "items"} moved to the pantry shelf.`
+                            : "Those are already on the pantry shelf.",
+                        );
+                      } catch {
+                        toast.error("Could not restock the pantry just now.");
+                      }
+                    }}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-line bg-card px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+                  >
+                    <ArchiveRestore className="size-4" aria-hidden="true" />
+                    Move picked to pantry
                   </button>
                   <Link
                     href="/saved"

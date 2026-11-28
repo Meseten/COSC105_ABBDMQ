@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import toast from "react-hot-toast";
 import { CornerDownRight, Pencil, Trash2, X } from "lucide-react";
 import {
@@ -15,6 +16,7 @@ import { useSession } from "@/lib/auth";
 import { getSignedInUserId } from "@/lib/plans";
 import { photoProblem, uploadPhoto } from "@/lib/photos";
 import ReportButton from "./ReportButton";
+import Avatar from "./Avatar";
 
 function ChikaCard({
   c,
@@ -58,7 +60,7 @@ function ChikaCard({
         className="flex size-8 shrink-0 items-center justify-center rounded-full bg-paper-deep text-xs font-bold text-mute transition-colors hover:text-herb"
         title={`${c.cook_name ?? "A cook"} · open their kitchen`}
       >
-        {(c.cook_name ?? "?").slice(0, 1).toUpperCase()}
+        <Avatar name={c.cook_name} url={c.cook_avatar_url} size={32} />
       </Link>
       <div className="min-w-0 flex-1">
         <p className="text-sm leading-snug">
@@ -124,11 +126,13 @@ function ChikaCard({
           <>
             {c.body && <p className="mt-0.5 break-words text-sm">{c.body}</p>}
             {c.photo_url && (
-              <img
+              <Image
                 src={c.photo_url}
                 alt={`Photo from ${c.cook_name ?? "a cook"}`}
-                loading="lazy"
-                className="mt-1.5 max-h-56 w-full max-w-xs rounded-sm object-cover"
+                width={480}
+                height={360}
+                sizes="(max-width: 640px) 100vw, 320px"
+                className="mt-1.5 h-auto max-h-56 w-full max-w-xs rounded-sm object-cover"
               />
             )}
           </>
@@ -310,6 +314,8 @@ export default function PostComments({ postId }: { postId: string }) {
             </div>
           )}
           {preview && (
+            // Blob preview of a local file, next/image cannot optimise it.
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={preview}
               alt="Photo you picked for this chika"

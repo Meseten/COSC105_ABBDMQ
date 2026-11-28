@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import Masthead from "@/components/Masthead";
 import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
-import { CociMascot } from "@/components/CociMascot";
+import Avatar from "@/components/Avatar";
+import KitchenStats from "@/components/KitchenStats";
 import { signOut, useProfile, useSession } from "@/lib/auth";
 import { loadCrewCounts } from "@/lib/social";
+import { loadPlans } from "@/lib/plans";
+import type { SavedPlan } from "@/lib/types";
 import { useEffect, useState } from "react";
 import { Lock, Users } from "lucide-react";
 
@@ -30,6 +33,7 @@ export default function ProfilePage() {
   const { profile } = useProfile();
   const router = useRouter();
   const [crew, setCrew] = useState({ following: 0, followers: 0 });
+  const [plans, setPlans] = useState<SavedPlan[] | null>(null);
   const crewTarget = profile?.id;
 
   useEffect(() => {
@@ -40,6 +44,18 @@ export default function ProfilePage() {
       alive = false;
     };
   }, [crewTarget]);
+
+  useEffect(() => {
+    if (!profile) return;
+    let alive = true;
+    void loadPlans().then((list) => {
+      if (alive) setPlans(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [profile]);
+
   if (session === undefined) {
     return (
       <>
@@ -102,9 +118,7 @@ export default function ProfilePage() {
         <section className="index-card mt-4 p-5 sm:p-7">
           <div className="flex items-center gap-5">
             <span className="story-ring block shrink-0 rounded-full p-[3px]">
-              <span className="flex size-[74px] items-center justify-center overflow-hidden rounded-full bg-paper-deep">
-                <CociMascot className="size-[98px]" viewBox="148 46 104 124" />
-              </span>
+              <Avatar name={profile.display_name} url={profile.avatar_url} size={74} />
             </span>
             <dl className="flex flex-1 justify-around text-center">
               <div>
@@ -235,6 +249,8 @@ export default function ProfilePage() {
             })}
           </ul>
         </section>
+
+        <KitchenStats plans={plans} />
 
         <section className="index-card mb-4 mt-6 flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
           <div>

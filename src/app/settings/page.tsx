@@ -8,6 +8,8 @@ import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
 import { db } from "@/lib/db";
 import { signOut, useProfile, useSession } from "@/lib/auth";
+import { setAvatar, clearAvatar } from "@/lib/avatar";
+import Avatar from "@/components/Avatar";
 import { Lock } from "lucide-react";
 import PasswordInput from "@/components/PasswordInput";
 
@@ -50,6 +52,7 @@ export default function SettingsPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
 
   // appearance
   const [theme, setTheme] = useState<ThemeChoice>("system");
@@ -130,6 +133,40 @@ export default function SettingsPage() {
       </>
     );
   }
+
+  const uploadAvatar = async (file: File) => {
+    setSavingAvatar(true);
+    try {
+      const sb = db();
+      if (!sb) throw new Error("Storage not configured.");
+      const uid = (await sb.auth.getUser()).data.user?.id;
+      if (!uid) throw new Error("No signed-in user.");
+      await setAvatar(uid, file);
+      await refresh();
+      toast.success("Photo updated. It shows on your boards now.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not upload the photo.");
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
+
+  const removeAvatar = async () => {
+    setSavingAvatar(true);
+    try {
+      const sb = db();
+      if (!sb) throw new Error("Storage not configured.");
+      const uid = (await sb.auth.getUser()).data.user?.id;
+      if (!uid) throw new Error("No signed-in user.");
+      await clearAvatar(uid, profile?.avatar_url ?? null);
+      await refresh();
+      toast.success("Photo removed.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not remove the photo.");
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
 
   const savePrivacy = async (nextPrivate: boolean, nextBio: string) => {
     setSavingPrivacy(true);
@@ -330,6 +367,42 @@ export default function SettingsPage() {
             </button>
           </div>
         </section>
+
+        {profile && (
+          <section className="index-card mb-4 p-5 sm:p-6">
+            <h2 className="font-display text-xl font-semibold">Your photo</h2>
+            <p className="mt-1 text-xs text-mute">
+              Shown next to your boards, chikas and comments. A square photo works best.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Avatar name={profile.display_name} url={profile.avatar_url} size={64} />
+              <label className="min-h-11 cursor-pointer rounded-sm border border-line px-4 py-3 text-sm font-bold transition-colors hover:border-herb hover:text-herb">
+                <input
+                  type="file"
+                  aria-label="Profile photo"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void uploadAvatar(file);
+                    e.target.value = "";
+                  }}
+                />
+                {savingAvatar ? "Working..." : profile.avatar_url ? "Change photo" : "Upload a photo"}
+              </label>
+              {profile.avatar_url && (
+                <button
+                  type="button"
+                  onClick={() => void removeAvatar()}
+                  disabled={savingAvatar}
+                  className="min-h-11 rounded-sm border border-line px-4 text-sm font-bold text-mute transition-colors hover:border-brake hover:text-brake disabled:opacity-60"
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="index-card mb-4 p-5 sm:p-6">
           <h2 className="font-display text-xl font-semibold">Privacy</h2>

@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PlanView from "@/components/PlanView";
+import WeekGrid from "@/components/WeekGrid";
 import { deletePlan, loadPlans, planToText, setPinned } from "@/lib/plans";
 import { Pin } from "lucide-react";
 import { sharePlan } from "@/lib/community";
@@ -13,6 +14,7 @@ import { useSession } from "@/lib/auth";
 import { getSignedInUserId } from "@/lib/plans";
 import { loadSavedBoards, unsaveBoard } from "@/lib/saves";
 import { photoProblem, uploadPhoto } from "@/lib/photos";
+import { BOARD_TAGS, TAG_LIMIT } from "@/lib/tags";
 import type { PublicPlan } from "@/lib/community";
 import { pesos, type SavedPlan } from "@/lib/types";
 
@@ -109,7 +111,9 @@ export default function SavedPage() {
   const [shareVisibility, setShareVisibility] = useState<"public" | "buddies">("public");
   const [sharePhoto, setSharePhoto] = useState<File | null>(null);
   const [sharePreview, setSharePreview] = useState<string | null>(null);
+  const [shareTags, setShareTags] = useState<string[]>([]);
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<"days" | "week">("days");
 
   useEffect(() => {
     if (session === undefined) return;
@@ -142,9 +146,16 @@ export default function SavedPage() {
         if (!uid) throw new Error("Sign in first to attach a photo.");
         photoUrl = await uploadPhoto(uid, sharePhoto);
       }
-      const id = await sharePlan(saved.plan, shareTitle, shareVisibility, photoUrl);
+      const id = await sharePlan(
+        saved.plan,
+        shareTitle,
+        shareVisibility,
+        photoUrl,
+        shareTags,
+      );
       setSharing(null);
       setShareTitle("");
+      setShareTags([]);
       resetSharePhoto();
       toast.success(
         shareVisibility === "buddies"
@@ -368,7 +379,31 @@ export default function SavedPage() {
           }}
         >
           <div className="mx-auto my-6 max-w-3xl px-4">
-            <div className="mb-3 flex justify-end">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="flex overflow-hidden rounded-sm border border-line bg-card"
+                role="group"
+                aria-label="Plan layout"
+              >
+                {(
+                  [
+                    ["days", "Day by day"],
+                    ["week", "Week grid"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={view === value}
+                    onClick={() => setView(value)}
+                    className={`min-h-10 px-4 text-sm font-bold transition-colors ${
+                      view === value ? "bg-herb text-paper" : "text-mute hover:text-herb"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={() => setOpenId(null)}
@@ -377,7 +412,7 @@ export default function SavedPage() {
                 Close
               </button>
             </div>
-            <PlanView plan={open.plan} />
+            {view === "days" ? <PlanView plan={open.plan} /> : <WeekGrid plan={open.plan} />}
           </div>
         </div>
       )}
@@ -464,6 +499,8 @@ export default function SavedPage() {
                 }}
               />
               {sharePreview && (
+                // Blob preview of a local file, next/image cannot optimise it.
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={sharePreview}
                   alt="Photo you picked for this post"
@@ -471,6 +508,38 @@ export default function SavedPage() {
                 />
               )}
             </div>
+            <fieldset className="mt-4">
+              <legend className="text-sm font-bold">Tags (up to {TAG_LIMIT})</legend>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {BOARD_TAGS.map((tag) => {
+                  const on = shareTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => {
+                        setShareTags((cur) => {
+                          if (cur.includes(tag)) return cur.filter((t) => t !== tag);
+                          if (cur.length >= TAG_LIMIT) {
+                            toast.error(`Keep it to ${TAG_LIMIT} tags.`);
+                            return cur;
+                          }
+                          return [...cur, tag];
+                        });
+                      }}
+                      className={`min-h-9 rounded-full border px-3 text-xs font-bold transition-colors ${
+                        on
+                          ? "border-herb bg-herb text-paper"
+                          : "border-line bg-card text-mute hover:border-herb hover:text-herb"
+                      }`}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
@@ -486,7 +555,11 @@ export default function SavedPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setSharing(null)}
+                onClick={() => {
+                  setSharing(null);
+                  setShareTags([]);
+                  resetSharePhoto();
+                }}
                 className="min-h-11 rounded-sm border border-line px-4 py-2 text-sm font-bold"
               >
                 Cancel

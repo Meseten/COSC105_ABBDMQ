@@ -2,18 +2,27 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PlanView from "@/components/PlanView";
 import { getSignedInUserId, savePlan } from "@/lib/plans";
-import { deleteSharedPlan, loadOnePublicPlan, toggleLike, type PublicPlan } from "@/lib/community";
+import {
+  bumpPostView,
+  deleteSharedPlan,
+  loadOnePublicPlan,
+  toggleLike,
+  updateSharedPlan,
+  type PublicPlan,
+} from "@/lib/community";
+import { BOARD_TAGS, TAG_LIMIT } from "@/lib/tags";
 import { fetchProfile, useSession } from "@/lib/auth";
 import PostComments from "@/components/PostComments";
 import ReportButton from "@/components/ReportButton";
+import Avatar from "@/components/Avatar";
 import { saveBoard, unsaveBoard, savedPostIds } from "@/lib/saves";
-import { db } from "@/lib/db";
 
 export default function SharedPlanPage() {
   const params = useParams<{ id: string }>();
@@ -23,9 +32,14 @@ export default function SharedPlanPage() {
   const [plan, setPlan] = useState<PublicPlan | null>(null);
   const [missing, setMissing] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  const [cook, setCook] = useState<string | null>(null);
+
   const [canModerate, setCanModerate] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editVisibility, setEditVisibility] = useState<"public" | "buddies">("public");
+  const [editTags, setEditTags] = useState<string[]>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => {
     if (session === undefined || !id) return;
@@ -40,6 +54,13 @@ export default function SharedPlanPage() {
         return;
       }
       setPlan(row);
+      setEditTitle(row.title);
+      setEditVisibility(row.visibility);
+      setEditTags(row.tags);
+      if (!sessionStorage.getItem(`coci.viewed.${id}`)) {
+        sessionStorage.setItem(`coci.viewed.${id}`, "1");
+        void bumpPostView(id);
+      }
       if (uid) {
         const me = await fetchProfile(uid);
         if (alive) setCanModerate(me?.role === "admin" || me?.role === "moderator");
@@ -50,24 +71,6 @@ export default function SharedPlanPage() {
       alive = false;
     };
   }, [session, id]);
-
-  useEffect(() => {
-    if (!plan) return;
-    const sb = db();
-    if (!sb) return;
-    let alive = true;
-    void sb
-      .from("profiles")
-      .select("display_name")
-      .eq("id", plan.user_id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (alive && data) setCook(String((data as { display_name?: string }).display_name ?? "a cook"));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [plan]);
 
   const router = useRouter();
 
@@ -129,35 +132,66 @@ export default function SharedPlanPage() {
                 {plan.liked ? "Liked" : "Like"} · {plan.like_count}
               </button>
             </div>
-            <p className="mt-1 text-sm text-mute">
-              Shared by {cook ?? "a cook"} ·{" "}
-              {new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric" }).format(
-                new Date(plan.created_at),
-              )}
-            </p>
+            <div className="mt-2 flex items-center gap-2">
+              <Avatar name={plan.cook_name} url={plan.cook_avatar} size={28} />
+              <p className="text-sm text-mute">
+                Shared by {plan.cook_name ?? "a cook"} ·{" "}
+                {new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric" }).format(
+                  new Date(plan.created_at),
+                )}
+                {plan.view_count > 0 && ` · ${plan.view_count} views`}
+              </p>
+            </div>
+            {plan.tags.length > 0 && (
+              <p className="mt-2 flex flex-wrap gap-1.5">
+                {plan.tags.map((t) => (
+                  <Link
+                    key={t}
+                    href={`/community?tag=${encodeURIComponent(t)}`}
+                    className="rounded bg-paper-deep px-2 py-0.5 text-xs font-bold text-mute transition-colors hover:text-herb"
+                  >
+                    #{t}
+                  </Link>
+                ))}
+              </p>
+            )}
 
             {plan.photo_url && (
-              <img
+              <Image
                 src={plan.photo_url}
                 alt={`Photo of ${plan.title}`}
+                width={1200}
+                height={640}
+                sizes="(max-width: 768px) 100vw, 768px"
                 className="mt-3 block max-h-80 w-full rounded-sm object-cover"
               />
             )}
 
-            {(userId === plan.user_id || canModerate) && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!confirm("Remove this post from the community board?")) return;
-                  await deleteSharedPlan(plan.id, userId!);
-                  toast.success("Post removed.");
-                  router.push("/community");
-                }}
-                className="mt-3 min-h-10 rounded-sm border border-line px-4 py-2 text-sm font-bold text-brake transition-colors hover:border-brake"
-              >
-                {userId === plan.user_id ? "Delete my post" : "Moderate: remove post"}
-              </button>
-            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {userId === plan.user_id && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="min-h-10 rounded-sm border border-line px-4 py-2 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+                >
+                  Edit my post
+                </button>
+              )}
+              {(userId === plan.user_id || canModerate) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm("Remove this post from the community board?")) return;
+                    await deleteSharedPlan(plan.id, userId!);
+                    toast.success("Post removed.");
+                    router.push("/community");
+                  }}
+                  className="min-h-10 rounded-sm border border-line px-4 py-2 text-sm font-bold text-brake transition-colors hover:border-brake"
+                >
+                  {userId === plan.user_id ? "Delete my post" : "Moderate: remove post"}
+                </button>
+              )}
+            </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {signedIn && (
                 <button
@@ -208,6 +242,145 @@ export default function SharedPlanPage() {
 
             <PostComments postId={plan.id} />
           </section>
+        )}
+
+        {plan && editing && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit your post"
+            className="fixed inset-0 z-50 grid place-items-center bg-ink/40 px-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEditing(false);
+            }}
+          >
+            <div className="index-card animate-pop w-full max-w-sm p-5">
+              <h2 className="font-display text-xl font-semibold">Edit your post</h2>
+              <label className="mt-3 block text-sm font-bold" htmlFor="edit-title">
+                Title
+              </label>
+              <input
+                id="edit-title"
+                type="text"
+                maxLength={80}
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                className="mt-1 h-11 w-full px-3 text-base font-normal"
+              />
+              <fieldset className="mt-4">
+                <legend className="text-sm font-bold">Who sees this post</legend>
+                <div className="mt-2 flex gap-2">
+                  {(
+                    [
+                      ["public", "Everyone"],
+                      ["buddies", "Comares only"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label
+                      key={value}
+                      className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-sm border px-3 text-sm font-bold has-[:checked]:border-herb has-[:checked]:bg-paper-deep"
+                    >
+                      <input
+                        type="radio"
+                        name="edit-visibility"
+                        checked={editVisibility === value}
+                        onChange={() => setEditVisibility(value)}
+                        className="size-4 accent-[color:var(--herb)]"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <fieldset className="mt-4">
+                <legend className="text-sm font-bold">Tags (up to {TAG_LIMIT})</legend>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {BOARD_TAGS.map((t) => {
+                    const on = editTags.includes(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() =>
+                          setEditTags((cur) => {
+                            if (cur.includes(t)) return cur.filter((x) => x !== t);
+                            if (cur.length >= TAG_LIMIT) {
+                              toast.error(`Keep it to ${TAG_LIMIT} tags.`);
+                              return cur;
+                            }
+                            return [...cur, t];
+                          })
+                        }
+                        className={`min-h-9 rounded-full border px-3 text-xs font-bold transition-colors ${
+                          on
+                            ? "border-herb bg-herb text-paper"
+                            : "border-line bg-card text-mute hover:border-herb hover:text-herb"
+                        }`}
+                      >
+                        #{t}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+              {plan.photo_url && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await updateSharedPlan(plan.id, { photo_url: null });
+                      setPlan({ ...plan, photo_url: null });
+                      toast.success("Photo taken off.");
+                    } catch {
+                      toast.error("Could not remove the photo.");
+                    }
+                  }}
+                  className="mt-4 min-h-10 rounded-sm border border-line px-3 text-sm font-bold text-mute transition-colors hover:border-brake hover:text-brake"
+                >
+                  Remove the photo
+                </button>
+              )}
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  disabled={savingEdit}
+                  onClick={async () => {
+                    setSavingEdit(true);
+                    try {
+                      await updateSharedPlan(plan.id, {
+                        title: editTitle,
+                        visibility: editVisibility,
+                        tags: editTags,
+                      });
+                      setPlan({
+                        ...plan,
+                        title: editTitle.trim(),
+                        visibility: editVisibility,
+                        tags: editTags,
+                      });
+                      setEditing(false);
+                      toast.success("Post updated.");
+                    } catch (err) {
+                      toast.error(err instanceof Error ? err.message : "Could not save that.");
+                    } finally {
+                      setSavingEdit(false);
+                    }
+                  }}
+                  className="min-h-11 flex-1 rounded-sm bg-brake px-4 text-sm font-bold text-on-brake disabled:opacity-60"
+                >
+                  {savingEdit ? "Saving..." : "Save changes"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="min-h-11 rounded-sm border border-line px-4 text-sm font-bold"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </main>
       <Footer />

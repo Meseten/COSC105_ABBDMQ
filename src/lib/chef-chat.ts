@@ -14,7 +14,8 @@ export interface Turn {
   content: string;
 }
 
-const SESSION_KEY = "pantrypal.cookchat.v1";
+const CHAT_KEY = "pantrypal.cookchat.v2";
+const KEEP = 40;
 
 export const GREETING: Turn = {
   role: "assistant",
@@ -36,7 +37,7 @@ export function useChefChat() {
 
   useEffect(() => {
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY);
+      const raw = localStorage.getItem(CHAT_KEY);
       const saved: Turn[] = raw ? JSON.parse(raw) : [];
       setTurns(Array.isArray(saved) && saved.length ? saved : [GREETING]);
     } catch {
@@ -47,12 +48,22 @@ export function useChefChat() {
   useEffect(() => {
     if (turns === null) return;
     try {
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(turns.slice(-20)));
+      localStorage.setItem(CHAT_KEY, JSON.stringify(turns.slice(-KEEP)));
     } catch {
       // Storage blocked; the chat still lives this visit.
     }
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns]);
+
+  /** Puts the greeting back and forgets the stored history. */
+  const clear = useCallback(() => {
+    setTurns([GREETING]);
+    try {
+      localStorage.removeItem(CHAT_KEY);
+    } catch {
+      // nothing stored anyway
+    }
+  }, []);
 
   const ask = useCallback(
     async (question: string) => {
@@ -92,5 +103,5 @@ export function useChefChat() {
     [busy, turns],
   );
 
-  return { turns, busy, ask, bottomRef };
+  return { turns, busy, ask, clear, bottomRef };
 }

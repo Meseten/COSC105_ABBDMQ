@@ -8,7 +8,7 @@ import { openFirstBoard } from "./helpers";
 
 test("a board card renders title and cook", async ({ page }) => {
   await page.goto("/community");
-  await expect(page.getByRole("link", { name: "Open the plan" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the plan" }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: /One palengke week/ })).toBeVisible();
 });
 

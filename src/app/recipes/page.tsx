@@ -181,11 +181,13 @@ export default function RecipesPage() {
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto max-w-5xl px-5 sm:px-8">
-        <section className="py-8 sm:flex sm:items-end sm:justify-between sm:gap-6">
+      <main id="pp-main" className="mx-auto max-w-3xl px-5 sm:px-8">
+        <section className="pt-6 pb-4 sm:flex sm:items-end sm:justify-between sm:gap-6">
           <div>
-            <h1 className="font-display text-3xl font-semibold">My recipes</h1>
-            <p className="mt-1 max-w-xl text-sm text-mute">
+            <h1 className="font-display text-[2rem] leading-tight font-semibold">
+              My recipes
+            </h1>
+            <p className="mt-0.5 max-w-xl text-sm text-mute">
               Your own cookbook: hand-me-downs, experiments and the dishes you cook from
               memory. Favorites are the ones you keep returning to.
             </p>
@@ -194,7 +196,7 @@ export default function RecipesPage() {
             <button
               type="button"
               onClick={() => setShowForm((v) => !v)}
-              className="mt-4 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-sm bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 sm:mt-0"
+              className="mt-4 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 sm:mt-0"
             >
               <Plus className="size-4" aria-hidden="true" />
               {showForm ? "Close the form" : "Add new recipe"}
@@ -203,15 +205,15 @@ export default function RecipesPage() {
         </section>
 
         {!signedIn ? (
-          <div className="index-card mb-10 max-w-xl p-6">
-            <p className="font-display text-xl font-semibold">A cookbook needs an account</p>
-            <p className="mt-2 text-sm text-mute">
+          <div className="mb-10 max-w-xl border-t border-line py-8">
+            <p className="text-base font-bold">A cookbook needs an account</p>
+            <p className="mt-1 text-sm text-mute">
               Sign in to keep your recipes on every device and share them straight into
               a plan. Everything else still works without one.
             </p>
             <Link
               href="/login"
-              className="mt-4 inline-block rounded-sm bg-herb px-5 py-3 text-sm font-bold text-paper"
+              className="mt-4 inline-flex min-h-11 items-center rounded-full bg-herb px-5 text-sm font-bold text-paper active:opacity-70"
             >
               Sign in
             </Link>
@@ -224,7 +226,7 @@ export default function RecipesPage() {
                   e.preventDefault();
                   void add();
                 }}
-                className="index-card mb-6 flex flex-col gap-3 p-5"
+                className="mb-6 flex flex-col gap-3 border-y border-line py-5"
               >
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <label className="flex flex-1 flex-col gap-1 text-sm font-bold">
@@ -287,7 +289,7 @@ export default function RecipesPage() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-11 self-start rounded-sm bg-brake px-5 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 disabled:opacity-60"
+                  className="min-h-11 self-start rounded-full bg-brake px-5 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
                 >
                   {busy ? "Saving..." : "Save recipe"}
                 </button>
@@ -315,10 +317,10 @@ export default function RecipesPage() {
                   setOnlyFavorites(false);
                   window.history.replaceState(null, "", "/recipes");
                 }}
-                className={`min-h-10 rounded-full border px-4 text-sm font-bold transition-colors ${
+                className={`min-h-9 rounded-full px-4 text-sm font-bold transition-colors active:opacity-70 ${
                   !onlyFavorites
-                    ? "border-herb bg-herb text-paper"
-                    : "border-line bg-card hover:border-herb hover:text-herb"
+                    ? "bg-herb text-paper"
+                    : "bg-paper-deep text-ink-soft hover:text-herb"
                 }`}
               >
                 All
@@ -330,10 +332,10 @@ export default function RecipesPage() {
                   setOnlyFavorites(true);
                   window.history.replaceState(null, "", "/recipes?favorites=1");
                 }}
-                className={`min-h-10 inline-flex items-center gap-2 rounded-full border px-4 text-sm font-bold transition-colors ${
+                className={`inline-flex min-h-9 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors active:opacity-70 ${
                   onlyFavorites
-                    ? "border-sun bg-sun text-paper"
-                    : "border-line bg-card hover:border-sun hover:text-sun-deep"
+                    ? "bg-sun text-paper"
+                    : "bg-paper-deep text-ink-soft hover:text-sun-deep"
                 }`}
               >
                 <Heart className="size-4" aria-hidden="true" />
@@ -346,9 +348,9 @@ export default function RecipesPage() {
                 <span className="simmer">Leafing through the cookbook...</span>
               </p>
             ) : recipes.length === 0 ? (
-              <div className="index-card mb-10 max-w-xl p-6">
-                <p className="font-display text-xl font-semibold">No pages yet</p>
-                <p className="mt-2 text-sm text-mute">
+              <div className="mb-10 max-w-xl border-t border-line py-8">
+                <p className="text-base font-bold">No pages yet</p>
+                <p className="mt-1 text-sm text-mute">
                   Write down the first dish you can cook without checking anything. That
                   one you already know by heart is a real recipe.
                 </p>
@@ -360,70 +362,76 @@ export default function RecipesPage() {
             ) : shown.length === 0 ? (
               <p className="py-8 text-sm text-mute">Nothing on the shelf matches.</p>
             ) : (
-              <ul className="mb-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="mb-10 divide-y divide-line border-t border-line">
                 {shown.map((r) => (
-                  <li
-                    key={r.id}
-                    className="index-card animate-rise flex flex-col p-4 transition-transform hover:-translate-y-0.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="flex size-14 items-center justify-center rounded-md bg-paper-deep text-herb">
-                        {(() => {
-                          const tile = TILES[r.category] ?? TILES.any;
-                          return (
-                            <>
-                              <tile.Icon className="size-7" aria-hidden="true" />
-                              <span className="sr-only">{tile.label}</span>
-                            </>
-                          );
-                        })()}
-                      </span>
-                      <button
-                        type="button"
-                        aria-pressed={r.favorite}
-                        aria-label={r.favorite ? `Unfavorite ${r.title}` : `Favorite ${r.title}`}
-                        onClick={() => void toggleFavorite(r)}
-                        className={`flex size-9 items-center justify-center rounded-full transition-colors ${
-                          r.favorite ? "bg-sun text-paper" : "text-mute hover:text-sun-deep"
-                        }`}
-                      >
-                        <Heart
-                          className="size-4"
-                          aria-hidden="true"
-                          {...(r.favorite ? { fill: "currentColor" } : {})}
-                        />
-                      </button>
-                    </div>
-                    <h2 className="mt-2 font-display text-lg font-semibold">
-                      <Link
-                        href={`/recipes/${r.id}`}
-                        className="transition-colors hover:text-herb hover:underline hover:underline-offset-4"
-                      >
-                        {r.title}
-                      </Link>
-                    </h2>
-                    <p className="mt-0.5 inline-flex items-center gap-1 text-sm text-mute">
-                      <Clock3 className="size-3.5" aria-hidden="true" />
-                      {r.minutes} mins ·{" "}
-                      {CATEGORIES.find((c) => c.code === r.category)?.label ?? "Everyday"}
-                    </p>
-                    {r.ingredients.length > 0 && (
-                      <p className="mt-1 line-clamp-2 text-xs text-mute">
-                        {r.ingredients.slice(0, 4).join(", ")}
-                        {r.ingredients.length > 4 ? ` +${r.ingredients.length - 4} more` : ""}
+                  <li key={r.id} className="animate-rise flex items-start gap-3 py-3">
+                    <span className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-full bg-paper-deep text-herb">
+                      {(() => {
+                        const tile = TILES[r.category] ?? TILES.any;
+                        return (
+                          <>
+                            <tile.Icon className="size-5" aria-hidden="true" />
+                            <span className="sr-only">{tile.label}</span>
+                          </>
+                        );
+                      })()}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start gap-2">
+                        <h2 className="min-w-0 flex-1 font-display text-base leading-snug font-semibold">
+                          <Link
+                            href={`/recipes/${r.id}`}
+                            className="transition-colors active:opacity-70 hover:text-herb"
+                          >
+                            {r.title}
+                          </Link>
+                        </h2>
+                        <button
+                          type="button"
+                          aria-pressed={r.favorite}
+                          aria-label={
+                            r.favorite ? `Unfavorite ${r.title}` : `Favorite ${r.title}`
+                          }
+                          onClick={() => void toggleFavorite(r)}
+                          className={`flex size-8 shrink-0 items-center justify-center rounded-full transition-colors active:opacity-70 ${
+                            r.favorite ? "bg-sun text-paper" : "text-mute hover:text-sun-deep"
+                          }`}
+                        >
+                          <Heart
+                            className="size-4"
+                            aria-hidden="true"
+                            {...(r.favorite ? { fill: "currentColor" } : {})}
+                          />
+                        </button>
+                      </div>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-mute">
+                        <Clock3 className="size-3" aria-hidden="true" />
+                        {r.minutes} mins
+                        <span aria-hidden="true">·</span>
+                        {CATEGORIES.find((c) => c.code === r.category)?.label ?? "Everyday"}
+                        <span aria-hidden="true">·</span>
+                        {fmtDate(r.created_at)}
                       </p>
-                    )}
-                    {r.steps && (
-                      <p className="mt-1 line-clamp-2 text-xs text-mute italic">{r.steps}</p>
-                    )}
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-xs text-mute">{fmtDate(r.created_at)}</span>
+                      {r.ingredients.length > 0 && (
+                        <p className="mt-1 line-clamp-1 text-xs text-mute">
+                          {r.ingredients.slice(0, 4).join(", ")}
+                          {r.ingredients.length > 4
+                            ? ` +${r.ingredients.length - 4} more`
+                            : ""}
+                        </p>
+                      )}
+                      {r.steps && (
+                        <p className="mt-0.5 line-clamp-1 text-xs text-mute italic">
+                          {r.steps}
+                        </p>
+                      )}
                       <button
                         type="button"
                         onClick={() => void remove(r)}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-sm px-2 text-sm font-bold text-brake transition-colors hover:bg-paper-deep"
+                        aria-label={`Remove ${r.title}`}
+                        className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-xs font-bold text-brake transition-colors active:bg-paper-deep"
                       >
-                        <Trash2 className="size-4" aria-hidden="true" />
+                        <Trash2 className="size-3.5" aria-hidden="true" />
                         Remove
                       </button>
                     </div>

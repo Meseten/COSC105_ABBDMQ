@@ -1,9 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 import PlanView from "./PlanView";
 import { pullPantryHandoff, savePlan } from "@/lib/plans";
+import { authHeaders } from "@/lib/api";
+import { useSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { MealPlanResult, PlanApiError } from "@/lib/types";
 
@@ -226,6 +229,10 @@ export default function PlannerForm() {
     writeMemory({ ingredients, avoid, servings, days, budgetAmount, diet, cuisine, notes });
   }, [booted, ingredients, avoid, servings, days, budgetAmount, diet, cuisine, notes]);
 
+  const session = useSession();
+  const signedIn =
+    session !== undefined && session !== null && !session.user.is_anonymous;
+
   const [status, setStatus] = useState<"idle" | "loading" | "error" | "done">(
     "idle",
   );
@@ -257,7 +264,7 @@ export default function PlannerForm() {
     try {
       const res = await fetch("/api/plan", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
         body: JSON.stringify({
           ingredients,
           avoid,
@@ -453,6 +460,18 @@ export default function PlannerForm() {
         >
           {busy ? "Drafting your plan..." : "Write my meal plan"}
         </button>
+        {session !== undefined && !signedIn && (
+          <p className="mt-3 text-sm">
+            <Link
+              href="/login"
+              className="font-bold text-herb underline underline-offset-4"
+            >
+              Sign in
+            </Link>{" "}
+            to draft a plan. The cooking key is shared, so every plan needs an account
+            behind it.
+          </p>
+        )}
         <p aria-live="polite" className="mt-3 text-sm text-mute">
           {busy
             ? loadingLine

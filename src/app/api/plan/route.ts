@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { generatePlan } from "@/lib/gemini";
+import { claimAiCall, verifyRequest } from "@/lib/api-auth";
 import type { PlanRequest } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const QUOTA = { kind: "plan", cooldownSeconds: 8, dailyCap: 40 } as const;
 
 type PlanBody = {
   ingredients?: unknown;
@@ -36,11 +39,19 @@ function invalid(message: string) {
   return NextResponse.json({ error: "bad_request", message }, { status: 400 });
 }
 
-// Small in-memory cooldown so a demo click-storm cannot burn the API key.
-const lastHitByIp = new Map<string, number>();
-const COOLDOWN_MS = 5_000;
-
 export async function POST(request: NextRequest) {
+  const user = await verifyRequest(request);
+  if (!user) {
+    return NextResponse.json(
+      {
+        error: "unauthorized",
+        message:
+          "Sign in to draft a plan. The cooking key is shared, so every plan needs an account behind it.",
+      },
+      { status: 401 },
+    );
+  }
+
   if (!process.env.GEMINI_API_KEY) {
     return NextResponse.json(
       {
@@ -51,18 +62,6 @@ export async function POST(request: NextRequest) {
       { status: 503 },
     );
   }
-
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  const now = Date.now();
-  const last = lastHitByIp.get(ip) ?? 0;
-  if (now - last < COOLDOWN_MS) {
-    return NextResponse.json(
-      { error: "rate_limited", message: "One plan at a time. Give it a few seconds." },
-      { status: 429 },
-    );
-  }
-  lastHitByIp.set(ip, now);
 
   const body = (await request.json().catch(() => null)) as PlanBody | null;
   if (!body) return invalid("Send a JSON body.");
@@ -96,14 +95,45 @@ export async function POST(request: NextRequest) {
     budgetAmount,
   };
 
+  // Claim only after the request is known good, so a malformed body never
+  // costs the cook a slot.
+  const quota = await claimAiCall(user, QUOTA.kind, QUOTA.cooldownSeconds, QUOTA.dailyCap);
+  if (quota !== "ok") {
+    if (quota === "denied") {
+      return NextResponse.json(
+        { error: "unauthorized", message: "Your session expired. Sign in again." },
+        { status: 401 },
+      );
+    }
+    const message =
+      quota === "cooldown"
+        ? "One plan at a time. Give it a few seconds."
+        : quota === "daily"
+          ? `That is ${QUOTA.dailyCap} plans today. The kitchen reopens tomorrow.`
+          : "The kitchen queue is unreachable. Try again in a minute.";
+    const error =
+      quota === "cooldown"
+        ? "rate_limited"
+        : quota === "daily"
+          ? "daily_limit"
+          : "quota_unavailable";
+    return NextResponse.json(
+      { error, message },
+      { status: quota === "unavailable" ? 503 : 429 },
+    );
+  }
+
   try {
     const plan = await generatePlan(planRequest);
     return NextResponse.json({ plan });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Unexpected error while planning.";
+    // Provider detail stays in the log; the browser gets a code and a sentence.
+    console.error("[api/plan] generation failed", err);
     return NextResponse.json(
-      { error: "upstream", message: `Could not finish the plan. ${message}` },
+      {
+        error: "upstream",
+        message: "Could not finish the plan. Try again in a minute.",
+      },
       { status: 502 },
     );
   }

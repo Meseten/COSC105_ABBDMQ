@@ -16,8 +16,8 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export default function KitchenStats({ plans }: { plans: SavedPlan[] | null }) {
   if (plans === null) {
     return (
-      <section className="index-card mt-6 p-5 sm:p-6">
-        <h2 className="font-display text-xl font-semibold">Your kitchen by the week</h2>
+      <section className="mt-2 border-t border-line px-5 py-4 sm:px-7">
+        <h2 className="text-sm font-bold">This week</h2>
         <p className="mt-2 text-sm text-mute">
           <span className="simmer">Counting the receipts...</span>
         </p>
@@ -54,10 +54,13 @@ export default function KitchenStats({ plans }: { plans: SavedPlan[] | null }) {
   const label = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric" });
 
   return (
-    <section className="index-card mt-6 p-5 sm:p-6">
-      <h2 className="font-display text-xl font-semibold">Your kitchen by the week</h2>
-      <p className="mt-1 text-xs text-mute">
-        Estimated shopping totals from the plans you saved, six weeks back.
+    <section className="mt-2 border-t border-line px-5 py-4 sm:px-7">
+      <h2 className="flex items-baseline justify-between text-sm font-bold">
+        This week
+        <span className="text-[11px] font-normal text-mute">six weeks back</span>
+      </h2>
+      <p className="mt-0.5 text-xs text-mute">
+        Estimated shopping totals from the plans you saved.
       </p>
 
       <div className="mt-4 flex items-end gap-2" role="img" aria-label="Spend per week">
@@ -66,9 +69,9 @@ export default function KitchenStats({ plans }: { plans: SavedPlan[] | null }) {
             <span className="text-[10px] font-bold text-mute">
               {b.total > 0 ? pesos(b.total) : ""}
             </span>
-            <div className="flex h-24 w-full items-end rounded-sm bg-paper-deep">
+            <div className="flex h-20 w-full items-end rounded-md bg-paper-deep">
               <div
-                className="w-full rounded-sm bg-herb transition-all"
+                className="w-full rounded-md bg-herb transition-all"
                 style={{ height: `${b.total > 0 ? Math.max(6, (b.total / max) * 100) : 2}%` }}
               />
             </div>

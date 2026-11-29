@@ -104,12 +104,23 @@ export default function ChatRoomPage() {
       toast.error("Sign in to join the kitchen talk.");
       return;
     }
-    if (!userId || !draft.trim()) return;
+    if (!draft.trim()) return;
+    // The first paint can beat the session lookup; resolve the id here so an
+    // early send is posted instead of quietly dropped.
+    const who = userId ?? (await getSignedInUserId());
+    if (!who) return;
+    if (!userId) setUserId(who);
     const content = draft.trim().slice(0, 300);
     setDraft("");
-    const posted = await sendChatMessage(content, userId);
+    const posted = await sendChatMessage(content, who);
     if (posted) {
-      setMessages((prev) => [...(prev ?? []), posted].slice(-80));
+      // The realtime INSERT can arrive before this response, so add only when
+      // the row is not already on screen.
+      setMessages((prev) => {
+        const list = prev ?? [];
+        if (list.some((m) => String(m.id) === String(posted.id))) return list;
+        return [...list, posted].slice(-80);
+      });
     } else {
       toast.error("Message did not send. Try again.");
       setDraft(content);
@@ -130,20 +141,23 @@ export default function ChatRoomPage() {
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto flex max-w-2xl flex-col px-5 sm:px-8" style={{ height: "70vh", minHeight: 420 }}>
-        <div className="pt-6">
+      <main
+        id="pp-main"
+        className="mx-auto flex h-[calc(100dvh-11rem)] min-h-[22rem] w-full max-w-2xl flex-col px-5 sm:px-8"
+      >
+        <div className="pt-4">
           <BackButton fallbackHref="/community" label="Back to the community board" />
         </div>
-        <section className="py-4">
-          <h1 className="font-display text-3xl font-semibold">Kitchen talk</h1>
-          <p className="mt-1 text-sm text-mute">
+        <section className="py-3">
+          <h1 className="font-display text-2xl leading-tight font-semibold">Kitchen talk</h1>
+          <p className="mt-0.5 text-sm text-mute">
             A live room for the neighborhood: swap warnings, market finds and last-minute
             swaps. {signedIn ? "You are in as yourself." : "Sign in to post."}
           </p>
         </section>
 
-        <div className="index-card flex min-h-0 flex-1 flex-col p-0">
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        <div className="flex min-h-0 flex-1 flex-col border-t border-line">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-4">
             {messages === null ? (
               <p className="text-sm text-mute">
                 <span className="simmer">Listening for footsteps...</span>
@@ -153,32 +167,44 @@ export default function ChatRoomPage() {
                 Quiet room. Say what you are cooking tonight.
               </p>
             ) : (
-              [...messages].reverse().map((m) => (
-                <div key={m.id} className="animate-pop flex flex-col">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-sm font-bold">
-                      {m.user_id === userId ? "You" : nameMap[m.user_id] ?? "a cook"}
-                    </span>
-                    <span className="text-xs text-mute">{when(m.created_at)}</span>
-                    {m.user_id === userId && (
-                      <button
-                        type="button"
-                        onClick={() => void remove(m)}
-                        className="text-xs text-brake hover:underline"
-                        aria-label="Delete message"
-                      >
-                        delete
-                      </button>
-                    )}
+              [...messages].reverse().map((m) => {
+                const mine = m.user_id === userId;
+                return (
+                  <div
+                    key={m.id}
+                    className={`animate-pop flex flex-col ${mine ? "items-end" : "items-start"}`}
+                  >
+                    <div className="flex items-baseline gap-2 px-1">
+                      <span className="text-[11px] font-bold">
+                        {mine ? "You" : nameMap[m.user_id] ?? "a cook"}
+                      </span>
+                      <span className="text-[10px] text-mute">{when(m.created_at)}</span>
+                      {mine && (
+                        <button
+                          type="button"
+                          onClick={() => void remove(m)}
+                          className="text-[10px] text-brake active:opacity-70"
+                          aria-label="Delete message"
+                        >
+                          delete
+                        </button>
+                      )}
+                    </div>
+                    <p
+                      className={`mt-1 max-w-[85%] rounded-2xl px-3.5 py-2 text-sm break-words ${
+                        mine ? "bg-herb text-paper" : "bg-paper-deep"
+                      }`}
+                    >
+                      {m.content}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-sm break-words">{m.content}</p>
-                </div>
-              ))
+                );
+              })
             )}
             <div ref={topRef} />
           </div>
 
-          <form onSubmit={send} className="flex gap-2 border-t border-line p-3">
+          <form onSubmit={send} className="flex gap-2 border-t border-line py-3">
             <label htmlFor="chat-input" className="sr-only">
               Message
             </label>
@@ -189,17 +215,17 @@ export default function ChatRoomPage() {
               maxLength={300}
               onChange={(e) => setDraft(e.target.value)}
               placeholder={signedIn ? "Say hi, or what's for dinner..." : "Sign in to post"}
-              className="h-11 min-w-0 flex-1 px-3 text-base"
+              className="h-11 min-w-0 flex-1 rounded-full border-0 bg-paper-deep px-4 text-base"
             />
             <button
               type="submit"
-              className="min-h-11 rounded-sm bg-herb px-4 text-sm font-bold text-paper transition-opacity hover:opacity-90"
+              className="min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70"
             >
               Send
             </button>
           </form>
         </div>
-        <p className="my-3 text-center text-xs text-mute">
+        <p className="py-3 text-center text-[11px] text-mute">
           Be decent in here; the community keeps the room clean. Read the{" "}
           <Link href="/terms" className="underline underline-offset-2">
             house rules

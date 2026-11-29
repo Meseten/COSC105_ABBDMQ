@@ -15,12 +15,9 @@ export default function ThemeToggle() {
   }, []);
 
   if (theme === null) {
-    // Fixed-size placeholder until hydration so the masthead never shifts.
+    // Same footprint as the button, no box, so the bar never shifts.
     return (
-      <span
-        aria-hidden="true"
-        className="flex size-10 items-center justify-center rounded-sm border border-line"
-      >
+      <span aria-hidden="true" className="flex size-10 items-center justify-center">
         <Sun className="size-4 text-mute opacity-40" />
       </span>
     );
@@ -45,10 +42,10 @@ export default function ThemeToggle() {
       aria-pressed={dark}
       aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
       title={dark ? "Switch to light mode" : "Switch to dark mode"}
-      className="flex size-10 items-center justify-center rounded-sm border border-line text-mute transition-colors hover:border-sun hover:text-sun-deep"
+      className="flex size-10 items-center justify-center rounded-full text-mute transition-colors hover:text-sun-deep active:bg-paper-deep"
     >
       {/* Sun means “tap for light”, moon means “tap for dark”. */}
-      {dark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
+      {dark ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
     </button>
   );
 }

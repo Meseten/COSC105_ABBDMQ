@@ -64,9 +64,28 @@ body {
   -webkit-font-smoothing: antialiased;
   /* A phone app owns the scroll: no rubber-band of the page behind a sheet. */
   overscroll-behavior-y: none;
-  text-rendering: optimizeLegibility;
 }
 
+/* Scrollbars are chrome, not content: a thin floating thumb on desktop and
+   nothing at all on phones, so the page never gains a white gutter or a
+   bright slab beside the paper. */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line-strong) 65%, transparent) transparent;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--line-strong) 55%, transparent);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
 /* Visible keyboard focus everywhere (antislop R-32). */
 :focus-visible {
   outline: 3px solid var(--focus);
@@ -77,9 +96,7 @@ body {
    selection on the app chrome (content text stays selectable). */
 a,
 button,
-summary,
-[role="tab"],
-[role="menuitem"] {
+summary {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
@@ -163,18 +180,29 @@ textarea::placeholder {
   color: var(--ink-soft);
 }
 
-/* Desktop: the section rail takes the left gutter, content shifts over. */
+/* Desktop: the rail owns the left gutter, and everything else centers in the
+   space that is left. Padding on the body (not a margin on each page) keeps
+   `mx-auto` honest, so a narrow feed sits centered instead of hugging the
+   rail with a dead strip on the right. */
 @media (min-width: 1024px) {
-  main,
-  footer > div,
-  header > div {
-    margin-left: 15rem;
+  body {
+    padding-left: 15rem;
+  }
+  .skip-link {
+    left: 15.5rem;
   }
 }
 
 /* Room for the phone bar and the floating Chef Pan dock on phones;
    desktop keeps light chrome. */
 @media (max-width: 1023.98px) {
+  /* iOS and Instagram show no scrollbar on a phone, and neither do we. */
+  html {
+    scrollbar-width: none;
+  }
+  ::-webkit-scrollbar {
+    display: none;
+  }
   main {
     padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
@@ -250,19 +278,6 @@ textarea::placeholder {
     border-color: #999;
     background: #fff !important;
   }
-}
-
-/* The shelf: warm wooden board under the saved cards (light and dark tints). */
-.shelf-wood {
-  background:
-    linear-gradient(180deg,
-      color-mix(in srgb, var(--sun) 26%, var(--card)) 0%,
-      color-mix(in srgb, var(--sun) 14%, var(--card)) 62%,
-      color-mix(in srgb, var(--brake) 10%, var(--line)) 100%);
-  border-top: 3px solid color-mix(in srgb, var(--sun) 55%, var(--line));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--paper) 30%, transparent),
-    0 2px 4px rgb(0 0 0 / 8%);
 }
 
 /* Story rings: the cooks' gallery gets the familiar colored halo. */

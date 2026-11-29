@@ -52,7 +52,9 @@ Measure: body text ≤ 66ch.
 - Mobile-first single column, 20px gutters; desktop max 1120px content width.
 - Forms use a "recipe card" pattern: paper-deep card with a torn-top edge and a
   small marker (◻ ▢ podcast sticker language) noting which fields are required.
-- Nav: N6 masthead (brand left, links right, no hamburger on desktop).
+- Nav: N6 masthead (brand left, links right, no hamburger on desktop). On
+  phones the masthead becomes the app bar described below, with the tab bar as
+  the primary navigation.
 - Footer: a simple single-column publisher footer (course attribution + repo
   link), not a 4-column template.
 
@@ -66,6 +68,47 @@ Measure: body text ≤ 66ch.
 The **recipe index card**: day-plan tabs render as index cards pinned on a
 line; shopping list items are struck through with a hand-style marker when
 bought. This motif is coci's identity, repeated consistently.
+
+## App shell (phones)
+
+The phone build reads as an installed app, not a web page in a phone frame.
+
+- **App bar**: 56 px tall, brand at 24 px, bare 44 px icon targets with no
+  borders. It carries only what is not navigation, the theme, notifications and
+  the account. Search, settings and help live in the tab bar or the rail, never
+  in both places.
+- **Tab bar**: five tabs, icon over a 10 px label, 54 px tall plus
+  `env(safe-area-inset-bottom)`, translucent with a hairline top border. The
+  current tab gets a full-width 2 px top edge and a heavier icon stroke, the
+  pattern Facebook and Instagram both use, instead of a filled pill. Its labels
+  and destinations match the rail: Plan, Kitchen, Community, Search, Profile.
+- **Touch, not hover**: no grey tap flash, `touch-action: manipulation`, a press
+  scale of 0.93 on tabs, 48 px rows in menus. Chrome is not text-selectable;
+  content still is.
+- **Sheets**: menus and Chef Pan rise from the edge with a short eased
+  translate, rounded 16 to 24 px corners. Desktop keeps the same surface docked
+  to its corner.
+- **Cards on phones**: 14 px radius and no tape strip. The taped index card is
+  the desktop signature; on a phone it reads as decoration from a website.
+- **Page bottom**: content clears the tab bar and the safe area, so the last
+  card is never hidden behind the chrome.
+- **Feed**: one column capped at 36 rem, sections separated by 1 px hairlines,
+  16 px vertical and 20 px horizontal padding per post. The cook row sits above
+  the title, the photo runs edge to edge on phones, and the action bar is bare
+  icon and label buttons on a 40 px baseline, never boxed controls. Filters are
+  pill chips that scroll sideways under one thumb, not a bordered toolbar.
+- **Profile**: Instagram header (photo left, three counts right), name and bio
+  under it, one row of grey pill buttons, then a three-up board grid with 2 px
+  gutters, a badge tile wall, and 56 px list rows with chevrons for account
+  actions. No index cards on either surface.
+- **Secondary screens** (kitchen board, recipes, pantry, settings, comares,
+  kitchen talk): the same one-column hairline layout. Rows run 40-56 px tall,
+  separated by 1 px lines, with grey pill chips for filters and small actions
+  and plain section headings instead of cards. Settings puts each topic behind
+  a hairline under a 16 px bold heading, with radios and checkboxes as pill
+  rows. Dialogs are the only raised surfaces, and only while open.
+- **Install surface**: standalone display, portrait orientation, scope `/`, and
+  shortcuts to Plan, Community and Pantry.
 
 ## Principles
 

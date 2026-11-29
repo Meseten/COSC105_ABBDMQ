@@ -7,7 +7,7 @@ import Masthead from "@/components/Masthead";
 import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
 import { db } from "@/lib/db";
-import { signOut, useProfile, useSession } from "@/lib/auth";
+import { clearPageCache, signOut, useProfile, useSession } from "@/lib/auth";
 import { setAvatar, clearAvatar } from "@/lib/avatar";
 import Avatar from "@/components/Avatar";
 import { Lock } from "lucide-react";
@@ -124,7 +124,7 @@ export default function SettingsPage() {
               await signOut();
               router.push("/login");
             }}
-            className="mt-6 inline-block rounded-sm bg-herb px-5 py-3 text-sm font-bold text-paper"
+            className="mt-6 inline-flex min-h-11 items-center rounded-full bg-herb px-5 text-sm font-bold text-paper active:opacity-70"
           >
             {isAnonSession ? "Switch to a real account" : "Sign in"}
           </button>
@@ -321,6 +321,7 @@ export default function SettingsPage() {
       const { error } = await sb.rpc("delete_my_account");
       if (error) throw error;
       await sb.auth.signOut();
+      clearPageCache();
       router.push("/");
       toast.success("Account and all data erased.");
     } catch (err) {
@@ -335,14 +336,16 @@ export default function SettingsPage() {
       <Masthead />
       <main id="pp-main" className="mx-auto max-w-2xl px-5 sm:px-8">
         <BackButton fallbackHref="/" label="Back to the planner" />
-        <section className="py-8">
-          <h1 className="font-display text-3xl font-semibold">Account settings</h1>
-          <p className="mt-1 text-sm text-mute">{session?.user?.email}</p>
+        <section className="pt-6 pb-4">
+          <h1 className="font-display text-[2rem] leading-tight font-semibold">
+            Account settings
+          </h1>
+          <p className="mt-0.5 text-sm text-mute">{session?.user?.email}</p>
         </section>
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Cook name</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Cook name</h2>
+          <p className="mt-0.5 text-sm text-mute">
             Shown on the community board and the top-cooks list.
           </p>
           <label className="mt-3 block text-sm font-bold" htmlFor="display-name">
@@ -361,7 +364,7 @@ export default function SettingsPage() {
               type="button"
               onClick={() => void saveName()}
               disabled={savingName}
-              className="min-h-11 rounded-sm bg-herb px-4 text-sm font-bold text-paper transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
             >
               Save
             </button>
@@ -369,14 +372,14 @@ export default function SettingsPage() {
         </section>
 
         {profile && (
-          <section className="index-card mb-4 p-5 sm:p-6">
-            <h2 className="font-display text-xl font-semibold">Your photo</h2>
-            <p className="mt-1 text-xs text-mute">
+          <section className="border-t border-line py-5">
+            <h2 className="text-base font-bold">Your photo</h2>
+            <p className="mt-0.5 text-sm text-mute">
               Shown next to your boards, chikas and comments. A square photo works best.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Avatar name={profile.display_name} url={profile.avatar_url} size={64} />
-              <label className="min-h-11 cursor-pointer rounded-sm border border-line px-4 py-3 text-sm font-bold transition-colors hover:border-herb hover:text-herb">
+              <label className="min-h-11 cursor-pointer rounded-full bg-paper-deep px-5 py-3 text-sm font-bold transition-colors active:opacity-70 hover:text-herb">
                 <input
                   type="file"
                   aria-label="Profile photo"
@@ -395,7 +398,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => void removeAvatar()}
                   disabled={savingAvatar}
-                  className="min-h-11 rounded-sm border border-line px-4 text-sm font-bold text-mute transition-colors hover:border-brake hover:text-brake disabled:opacity-60"
+                  className="min-h-11 rounded-full px-4 text-sm font-bold text-mute transition-colors active:opacity-70 hover:text-brake disabled:opacity-60"
                 >
                   Remove photo
                 </button>
@@ -404,9 +407,9 @@ export default function SettingsPage() {
           </section>
         )}
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Privacy</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Privacy</h2>
+          <p className="mt-0.5 text-sm text-mute">
             Decide who can read your boards on the community page and how you introduce
             yourself.
           </p>
@@ -443,15 +446,15 @@ export default function SettingsPage() {
             type="button"
             onClick={() => void savePrivacy(privacy, bio)}
             disabled={savingPrivacy}
-            className="mt-3 min-h-11 rounded-sm bg-herb px-4 text-sm font-bold text-paper transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="mt-3 min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
           >
             Save privacy
           </button>
         </section>
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Appearance</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Appearance</h2>
+          <p className="mt-0.5 text-sm text-mute">
             The app follows your system by default. Tie it down here.
           </p>
           <fieldset className="mt-3">
@@ -464,7 +467,7 @@ export default function SettingsPage() {
               ] as [ThemeChoice, string][]).map(([value, label]) => (
                 <label
                   key={value}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border px-3 text-sm font-bold has-[:checked]:border-herb has-[:checked]:bg-paper-deep"
+                  className="flex min-h-10 cursor-pointer items-center gap-2 rounded-full bg-paper-deep px-3.5 text-sm font-bold transition-colors has-[:checked]:bg-herb has-[:checked]:text-paper"
                 >
                   <input
                     type="radio"
@@ -483,9 +486,9 @@ export default function SettingsPage() {
           </fieldset>
         </section>
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Kitchen preferences</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Kitchen preferences</h2>
+          <p className="mt-0.5 text-sm text-mute">
             Greet every plan with your usual number of plates and weekly budget.
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -520,15 +523,15 @@ export default function SettingsPage() {
             type="button"
             onClick={() => void saveKitchen()}
             disabled={savingKitchen}
-            className="mt-3 min-h-11 rounded-sm bg-herb px-4 text-sm font-bold text-paper transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="mt-3 min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
           >
             Save kitchen defaults
           </button>
         </section>
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Your bell</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Your bell</h2>
+          <p className="mt-0.5 text-sm text-mute">
             Choose what still rings. The bell never pings you for your own moves.
           </p>
           <div className="mt-3 grid gap-2">
@@ -542,7 +545,7 @@ export default function SettingsPage() {
             ).map(([key, label]) => (
               <label
                 key={key}
-                className="flex min-h-11 cursor-pointer items-center gap-3 rounded-sm border px-3 text-sm font-bold has-[:checked]:border-herb has-[:checked]:bg-paper-deep"
+                className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-paper-deep px-3.5 text-sm font-bold transition-colors has-[:checked]:ring-2 has-[:checked]:ring-herb"
               >
                 <input
                   type="checkbox"
@@ -558,14 +561,14 @@ export default function SettingsPage() {
             type="button"
             onClick={() => void saveBell()}
             disabled={savingBell}
-            className="mt-3 min-h-11 rounded-sm bg-herb px-4 text-sm font-bold text-paper transition-opacity hover:opacity-90 disabled:opacity-60"
+            className="mt-3 min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
           >
             Save bell settings
           </button>
         </section>
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Password</h2>
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Password</h2>
           <label className="mt-3 block text-sm font-bold" htmlFor="new-password">
             New password
           </label>
@@ -583,31 +586,31 @@ export default function SettingsPage() {
               type="button"
               onClick={() => void changePassword()}
               disabled={savingPassword || newPassword.length < 6}
-              className="min-h-11 rounded-sm border border-line px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+              className="min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-herb disabled:opacity-60"
             >
               Change
             </button>
           </div>
         </section>
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Your data</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Your data</h2>
+          <p className="mt-0.5 text-sm text-mute">
             Your privacy note (Section 8) promises a copy of your data: here it is as
             one JSON file: profile, plans, pantry settings.
           </p>
           <button
             type="button"
             onClick={() => void exportData()}
-            className="mt-3 min-h-11 rounded-sm border border-line px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+            className="mt-3 min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-herb"
           >
             Download my data
           </button>
         </section>
 
-        <section className="index-card mb-4 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Sessions</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Sessions</h2>
+          <p className="mt-0.5 text-sm text-mute">
             Signed in on a shared computer? End every session on every device.
           </p>
           <button
@@ -615,18 +618,19 @@ export default function SettingsPage() {
             onClick={async () => {
               const sb = db();
               await sb?.auth.signOut({ scope: "global" });
+              clearPageCache();
               router.push("/");
               toast.success("Signed out everywhere.");
             }}
-            className="mt-3 min-h-11 rounded-sm border border-line px-4 text-sm font-bold transition-colors hover:border-brake hover:text-brake"
+            className="mt-3 min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-brake"
           >
             Sign out everywhere
           </button>
         </section>
 
-        <section className="index-card mb-10 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold text-brake">Danger zone</h2>
-          <p className="mt-1 text-xs text-mute">
+        <section className="border-t border-line pt-5 pb-12">
+          <h2 className="text-base font-bold text-brake">Danger zone</h2>
+          <p className="mt-0.5 text-sm text-mute">
             Deleting your account erases your profile, plans, shared posts, likes and
             chats immediately. This cannot be undone, so download your data first.
           </p>
@@ -634,7 +638,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
-              className="mt-3 min-h-11 rounded-sm border border-brake px-4 text-sm font-bold text-brake transition-colors hover:bg-brake hover:text-on-brake"
+              className="mt-3 min-h-11 rounded-full border border-brake px-5 text-sm font-bold text-brake transition-colors active:opacity-70 hover:bg-brake hover:text-on-brake"
             >
               Delete my account
             </button>
@@ -644,14 +648,14 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => void deleteAccount()}
                 disabled={deleting}
-                className="min-h-11 rounded-sm bg-brake px-4 text-sm font-bold text-on-brake disabled:opacity-60"
+                className="min-h-11 rounded-full bg-brake px-5 text-sm font-bold text-on-brake active:opacity-70 disabled:opacity-60"
               >
                 Yes, erase everything
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDelete(false)}
-                className="min-h-11 rounded-sm border border-line px-4 text-sm font-bold"
+                className="min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold active:opacity-70"
               >
                 Keep my account
               </button>

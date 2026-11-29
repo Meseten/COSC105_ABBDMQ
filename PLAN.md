@@ -26,15 +26,41 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 35 | Signed-in write path test for pantry, groceries and post edits | e2e suite | real rows in all three tables | done |
 | 36 | Avatar upload path: upload, reload, header sync, remove | e2e suite | storage plus avatar_url | done |
 | 37 | Width checks at 375 and 768 for the photo grid and phone tabs | e2e suite | computed columns, overflow, tab labels | done |
+| 38 | Email and password sign-in proven end to end | e2e suite | Supabase Auth | done |
+| 39 | Google button explains a disabled provider instead of raw JSON | /login | Supabase `/auth/v1/settings` preflight | done |
+| 40 | Phone app shell: 56 px app bar, tab indicator, press states, sheet menus | Masthead, MobileTabBar, globals.css | derived | done |
+| 41 | Installable manifest with shortcuts and scope | /manifest.webmanifest | manifest.ts | done |
+| 42 | Full security audit against the live database | SECURITY.md | RLS, grants, buckets, API routes | done |
+| 43 | Feature backlog for the next build | ROADMAP.md | docs only | done |
+| 44 | Cheap audit fixes applied: bucket caps, likes read policy, notification actor policy, no anonymous view bumps | live project | SECURITY.md S2 to S5 | done |
+| 45 | Next.js 15.5.29, production and full audit at 0 vulnerabilities | package.json | build passes | done |
+| 46 | Native scrollbars: no visible bar on phones, thin floating thumb on desktop, one 20 px gutter | globals.css, Masthead, ChefDock | derived | done |
+| 47 | Feed carried into the app look: hairline rows, edge-to-edge photos, chip filters, bare action bar | /community | derived | done |
+| 48 | Profile as an app profile: photo and counts header, three-up board grid, badge tiles, 56 px list rows | /profile | shared_plans read | done |
+| 49 | Shell review: one home per destination, no header search, notifications only in the bell, rail flush and active on nested routes | Masthead, Rail, MobileTabBar, globals.css | derived | done |
+| 50 | Desktop gutter fix: body padding under the rail so narrow pages center instead of hugging it | globals.css | measured 240 and 312 px gaps | done |
+| 51 | Bare theme control, no boxed icon | ThemeToggle | derived | done |
+| 52 | Comares page rebuilt on app rows and chips, no index cards, no stray break | /friends | social reads | done |
+| 53 | Leftover branding and scratch cleanup: PRD, `.env.example`, empty mascot route | docs and tree | none | done |
+| 54 | Kitchen talk rebuilt: full-height room, own messages as bubbles, pill composer, no index card | /community/chat | chat_messages | done |
+| 55 | Audit S1, S6, S8 and S12 closed: token-verified AI routes with a per-account daily quota, signed-in-only feedback, cache skipped for private pages and cleared on sign-out | API routes, `/help`, `sw.js`, Supabase | SQL read back, 401 specs pass | done |
+| 56 | Coverage for the desktop gutter, the comares page and the kitchen talk room | `tests/e2e` | 8 specs pass | done |
+| 57 | Settings, kitchen board, recipes and pantry moved off index cards onto hairline sections, rows and pill chips | those four pages, `globals.css` | existing 8 specs pass | done |
+| 58 | Per-account AI quota proven end to end without a model call: first claim ok, second cooldown | `tests/e2e/ai-quota.spec.ts` | 1 spec passes | done |
+| 59 | Low audit items closed: comment updates limited to `body`, both AI routes return short `upstream` codes instead of provider text | Supabase grants, API routes | column privileges read back, chika flow passes | done |
+| 60 | Empty pantry rejected before the quota claim: 400, then an untouched plan counter | `tests/e2e/ai-quota.spec.ts` | 2 specs pass | done |
+| 61 | Route wiring proven under quota pressure: spent plan slot answers 429 before Gemini | `tests/e2e/ai-quota.spec.ts` | 3 specs pass | done |
 
 ## Checks run
 
 - `npx tsc --noEmit` passes clean.
 - `npx eslint .` passes with no errors and no warnings.
 - `npm run build` passes, all 30 routes prerender or server-render.
-- `npx playwright test`: 22 of 22 pass, including the two-cook chika flow, the
+- `npx playwright test`: the suite covers the two-cook chika flow, the
   signed-in write path (pantry row, grocery tick, owner post edit), the avatar
-  upload and remove path, and the 375 and 768 width specs.
+  upload and remove path, email/password sign-in, and the 375 and 768 width
+  specs. The width spec (3 tests) passes after the app-shell change; rerun the
+  whole suite before a release.
 - SQL read back from Supabase: `shared_plans.tags`, `shared_plans.view_count`,
   `bump_post_view()`, `pantry_items` and `grocery_checks`, each with row-level
   security policies for select, insert, update and delete.

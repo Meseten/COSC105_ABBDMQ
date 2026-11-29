@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Masthead from "@/components/Masthead";
 import BackButton from "@/components/BackButton";
@@ -8,11 +9,22 @@ import Footer from "@/components/Footer";
 import Avatar from "@/components/Avatar";
 import KitchenStats from "@/components/KitchenStats";
 import { signOut, useProfile, useSession } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { loadCrewCounts } from "@/lib/social";
 import { loadPlans } from "@/lib/plans";
 import type { SavedPlan } from "@/lib/types";
 import { useEffect, useState } from "react";
-import { Lock, Users } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  CircleHelp,
+  CookingPot,
+  Heart,
+  Lock,
+  LogOut,
+  Settings,
+  Users,
+} from "lucide-react";
 
 const BADGES: { code: string; name: string; hint: string }[] = [
   { code: "first-plate", name: "First plate", hint: "Saved your very first plan." },
@@ -28,12 +40,20 @@ const BADGES: { code: string; name: string; hint: string }[] = [
 const LEVELS = [0, 40, 100, 200, 350, 600];
 const LEVEL_TOPS = [40, 100, 200, 350, 600, 900];
 
+interface ProfilePost {
+  id: string;
+  title: string;
+  photo_url: string | null;
+  like_count: number;
+}
+
 export default function ProfilePage() {
   const session = useSession();
   const { profile } = useProfile();
   const router = useRouter();
   const [crew, setCrew] = useState({ following: 0, followers: 0 });
   const [plans, setPlans] = useState<SavedPlan[] | null>(null);
+  const [posts, setPosts] = useState<ProfilePost[] | null>(null);
   const crewTarget = profile?.id;
 
   useEffect(() => {
@@ -56,11 +76,39 @@ export default function ProfilePage() {
     };
   }, [profile]);
 
+  // The profile grid: boards this cook put on the community board.
+  useEffect(() => {
+    if (!profile) return;
+    const sb = db();
+    if (!sb) {
+      setPosts([]);
+      return;
+    }
+    let alive = true;
+    void sb
+      .from("shared_plans")
+      .select("id, title, photo_url, like_count")
+      .eq("user_id", profile.id)
+      .order("created_at", { ascending: false })
+      .limit(30)
+      .then(({ data }) => {
+        if (alive) setPosts((data ?? []) as ProfilePost[]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [profile]);
+
+  const leave = async () => {
+    await signOut();
+    router.push("/");
+  };
+
   if (session === undefined) {
     return (
       <>
         <Masthead />
-        <main id="pp-main" className="mx-auto max-w-2xl px-5 py-12">
+        <main id="pp-main" className="mx-auto w-full max-w-xl px-5 py-12 sm:px-7">
           <p className="text-sm text-mute">
             <span className="simmer">Checking your apron...</span>
           </p>
@@ -74,14 +122,14 @@ export default function ProfilePage() {
     return (
       <>
         <Masthead />
-        <main id="pp-main" className="mx-auto max-w-xl px-5 py-16 text-center">
+        <main id="pp-main" className="mx-auto w-full max-w-xl px-5 py-20 text-center sm:px-7">
           <h1 className="font-display text-3xl font-semibold">Not signed in</h1>
-          <p className="mt-2 text-sm text-mute">
+          <p className="mx-auto mt-2 max-w-sm text-sm text-mute">
             Sign in to keep a profile: streaks, badges and a synced kitchen.
           </p>
           <Link
             href="/login"
-            className="mt-6 inline-block rounded-sm bg-herb px-5 py-3 text-sm font-bold text-paper"
+            className="mt-6 inline-flex min-h-11 items-center rounded-full bg-herb px-6 text-sm font-bold text-paper active:opacity-70"
           >
             Sign in
           </Link>
@@ -97,153 +145,200 @@ export default function ProfilePage() {
   const pct = Math.min(100, Math.round(((profile.xp - floor) / (ceil - floor)) * 100));
   const owned = new Set(profile.badges);
   // These badges check the live stats, so old accounts earn them without a fixup run.
-  if (profile) {
-    if (profile.plan_count >= 1) owned.add("first-plate");
-    if (profile.plan_count >= 5) owned.add("week-runner");
-    if (profile.plan_count >= 10) owned.add("home-chef");
-    if (profile.streak_days >= 3) owned.add("streak-iii");
-    if (profile.streak_days >= 7) owned.add("streak-vii");
-    if (profile.share_count >= 1) owned.add("first-share");
-    if (crew.followers >= 5) owned.add("crew-v");
-    if (profile.xp >= 100) owned.add("xp-100");
-  }
+  if (profile.plan_count >= 1) owned.add("first-plate");
+  if (profile.plan_count >= 5) owned.add("week-runner");
+  if (profile.plan_count >= 10) owned.add("home-chef");
+  if (profile.streak_days >= 3) owned.add("streak-iii");
+  if (profile.streak_days >= 7) owned.add("streak-vii");
+  if (profile.share_count >= 1) owned.add("first-share");
+  if (crew.followers >= 5) owned.add("crew-v");
+  if (profile.xp >= 100) owned.add("xp-100");
 
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto max-w-2xl px-5 sm:px-8">
-        <div className="pt-6">
+      <main id="pp-main" className="mx-auto w-full max-w-xl pb-2">
+        {/* Profile header: photo, three counts, name, bio, one row of actions. */}
+        <section className="px-5 pt-3 sm:px-7">
           <BackButton fallbackHref="/" label="Back to the planner" />
-        </div>
-        <section className="index-card mt-4 p-5 sm:p-7">
-          <div className="flex items-center gap-5">
-            <span className="story-ring block shrink-0 rounded-full p-[3px]">
-              <Avatar name={profile.display_name} url={profile.avatar_url} size={74} />
+
+          <div className="mt-3 flex items-center gap-5">
+            <span className="story-ring shrink-0 rounded-full p-[3px]">
+              <Avatar name={profile.display_name} url={profile.avatar_url} size={80} />
             </span>
-            <dl className="flex flex-1 justify-around text-center">
+            <dl className="grid flex-1 grid-cols-3 gap-1 text-center">
               <div>
-                <dt className="sr-only">Saved plans</dt>
-                <dd className="font-display text-2xl font-bold">{profile.plan_count}</dd>
-                <dd className="text-xs text-mute">plans</dd>
+                <dd className="text-base font-bold">{profile.plan_count}</dd>
+                <dt className="text-[11px] text-mute">plans</dt>
               </div>
               <div>
-                <dt className="sr-only">Planning streak</dt>
-                <dd className="font-display text-2xl font-bold">{profile.streak_days}</dd>
-                <dd className="text-xs text-mute">day streak</dd>
+                <dd className="text-base font-bold">{crew.followers}</dd>
+                <dt className="text-[11px] text-mute">comares</dt>
               </div>
               <div>
-                <dt className="sr-only">Shared to the board</dt>
-                <dd className="font-display text-2xl font-bold">{profile.share_count}</dd>
-                <dd className="text-xs text-mute">shared</dd>
-              </div>
-              <div>
-                <dt className="sr-only">Comares</dt>
-                <dd className="font-display text-2xl font-bold">{crew.followers}</dd>
-                <dd className="text-xs text-mute">comares</dd>
+                <dd className="text-base font-bold">{crew.following}</dd>
+                <dt className="text-[11px] text-mute">following</dt>
               </div>
             </dl>
           </div>
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="flex items-center gap-2 truncate font-display text-xl font-semibold">
-                <span className="truncate">{profile.display_name}</span>
-                {profile.is_private && (
-                  <span
-                    className="flex shrink-0 items-center gap-1 rounded bg-paper-deep px-1.5 py-0.5 align-middle text-[10px] font-bold text-sun"
-                    title="Only your comares sees your boards"
-                  >
-                    <Lock className="size-3" aria-hidden="true" /> private
-                  </span>
-                )}
-              </h1>
-              <p className="truncate text-xs text-mute">
-                {session?.user?.email ?? "Signed in"} · Level {level}
-              </p>
-              {profile.bio && <p className="mt-2 text-sm">{profile.bio}</p>}
-            </div>
+
+          <div className="mt-3">
+            <h1 className="flex items-center gap-1.5 text-[15px] font-bold">
+              <span className="truncate">{profile.display_name}</span>
+              {profile.is_private && (
+                <span
+                  className="flex shrink-0 items-center gap-1 rounded-full bg-paper-deep px-1.5 py-0.5 text-[10px] font-bold text-sun"
+                  title="Only your comares sees your boards"
+                >
+                  <Lock className="size-3" aria-hidden="true" /> private
+                </span>
+              )}
+            </h1>
+            <p className="truncate text-xs text-mute">
+              {session?.user?.email ?? "Signed in"} · Level {level} · {profile.xp} xp
+            </p>
+            {profile.bio && <p className="mt-1.5 text-sm leading-snug">{profile.bio}</p>}
+          </div>
+
+          <div className="mt-3 flex items-center gap-2">
+            <Link
+              href="/settings"
+              className="flex min-h-9 flex-1 items-center justify-center rounded-lg bg-paper-deep text-sm font-bold transition-colors active:bg-line hover:bg-paper-deep"
+            >
+              Edit profile
+            </Link>
+            <Link
+              href="/friends"
+              aria-label="My comares"
+              title="My comares"
+              className="flex size-9 items-center justify-center rounded-lg bg-paper-deep transition-colors active:bg-line"
+            >
+              <Users className="size-4" aria-hidden="true" />
+            </Link>
             <button
               type="button"
-              onClick={async () => {
-                await signOut();
-                router.push("/");
-              }}
-              className="min-h-10 shrink-0 rounded-sm border border-line px-4 py-2 text-sm font-bold text-brake transition-colors hover:border-brake"
+              onClick={() => void leave()}
+              aria-label="Sign out"
+              title="Sign out"
+              className="flex size-9 items-center justify-center rounded-lg bg-paper-deep text-brake transition-colors active:bg-line"
             >
-              Sign out
+              <LogOut className="size-4" aria-hidden="true" />
             </button>
           </div>
 
           <div className="mt-4">
-            <div className="flex justify-between text-xs font-bold text-mute">
-              <span>
-                {profile.xp} xp
-              </span>
-              <span>Level {level + 1} at {ceil} xp</span>
-            </div>
             <div
               role="progressbar"
               aria-valuenow={pct}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-label="Progress to the next level"
-              className="mt-1 h-3 overflow-hidden rounded-full bg-paper-deep"
+              className="h-1 overflow-hidden rounded-full bg-paper-deep"
             >
               <div
                 className="h-full rounded-full bg-herb transition-all duration-500"
                 style={{ width: `${Math.max(4, pct)}%` }}
               />
             </div>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-2 text-sm">
-            <span className="rounded bg-paper-deep px-3 py-1.5 font-bold">
-              {profile.plan_count} {profile.plan_count === 1 ? "plan" : "plans"} saved
-            </span>
-            <span className="rounded bg-paper-deep px-3 py-1.5 font-bold">
-              {profile.streak_days}-day streak
-            </span>
-            <span className="rounded bg-paper-deep px-3 py-1.5 font-bold">
-              {profile.share_count} shared
-            </span>
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Link
-              href="/friends"
-              className="min-h-10 flex-1 rounded-sm border border-line bg-card px-4 py-2 text-center text-sm font-bold transition-colors hover:border-herb hover:text-herb"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Users className="size-4" aria-hidden="true" />
-                My comare · {crew.following} following, {crew.followers} following me
+            <div className="mt-1 flex justify-between text-[11px] font-bold text-mute">
+              <span>
+                {profile.streak_days}-day streak · {profile.share_count} shared
               </span>
-            </Link>
+              <span>
+                Level {level + 1} at {ceil} xp
+              </span>
+            </div>
           </div>
         </section>
 
-        <section className="index-card mt-6 p-5 sm:p-6">
-          <h2 className="font-display text-xl font-semibold">Badges</h2>
-          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        {/* The grid: every board this cook shared, three across like a feed. */}
+        <section className="mt-4 border-t border-line">
+          <h2 className="flex items-baseline justify-between px-5 pt-3 text-sm font-bold sm:px-7">
+            Boards
+            {posts !== null && posts.length > 0 && (
+              <span className="text-[11px] font-normal text-mute">{posts.length}</span>
+            )}
+          </h2>
+          {posts === null ? (
+            <p className="px-5 py-6 text-sm text-mute sm:px-7">
+              <span className="simmer">Opening the cabinet...</span>
+            </p>
+          ) : posts.length === 0 ? (
+            <div className="px-5 py-6 sm:px-7">
+              <p className="text-sm text-mute">
+                Plans you share land here. Until then your kitchen stays yours.
+              </p>
+              <Link
+                href="/saved"
+                className="mt-3 inline-flex min-h-9 items-center rounded-full bg-paper-deep px-4 text-sm font-bold active:bg-line"
+              >
+                Open my kitchen
+              </Link>
+            </div>
+          ) : (
+            <ul className="mt-2 grid grid-cols-3 gap-0.5 bg-line">
+              {posts.map((post) => (
+                <li key={post.id} className="relative aspect-square bg-card">
+                  <Link
+                    href={`/community/${post.id}`}
+                    aria-label={post.title}
+                    className="block size-full active:opacity-70"
+                  >
+                    {post.photo_url ? (
+                      <Image
+                        src={post.photo_url}
+                        alt={post.title}
+                        fill
+                        sizes="(max-width: 640px) 33vw, 192px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <span className="flex size-full flex-col items-center justify-center gap-1 bg-paper-deep px-2 text-center">
+                        <CookingPot className="size-5 text-herb" aria-hidden="true" />
+                        <span className="line-clamp-2 text-[11px] leading-tight font-bold">
+                          {post.title}
+                        </span>
+                      </span>
+                    )}
+                  </Link>
+                  <span className="pointer-events-none absolute bottom-1 left-1 flex items-center gap-1 rounded bg-ink/60 px-1.5 py-0.5 text-[10px] font-bold text-paper">
+                    <Heart className="size-3" aria-hidden="true" />
+                    {post.like_count}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Badges as a tile wall, earned ones lit. */}
+        <section className="mt-2 border-t border-line px-5 py-4 sm:px-7">
+          <h2 className="flex items-baseline justify-between text-sm font-bold">
+            Badges
+            <span className="text-[11px] font-normal text-mute">
+              {owned.size} of {BADGES.length}
+            </span>
+          </h2>
+          <ul className="mt-3 grid grid-cols-3 gap-2">
             {BADGES.map((badge) => {
               const has = owned.has(badge.code);
               return (
                 <li
                   key={badge.code}
-                  className={`flex items-start gap-3 rounded border p-3 ${
-                    has ? "border-herb bg-paper-deep" : "border-line opacity-60"
+                  title={badge.hint}
+                  className={`flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border p-2 text-center ${
+                    has ? "border-line bg-card" : "border-line/60 bg-paper-deep/40 opacity-55"
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`flex size-9 shrink-0 items-center justify-center rounded-full text-lg ${
+                    className={`flex size-7 items-center justify-center rounded-full ${
                       has ? "bg-herb text-paper" : "bg-paper-deep text-mute"
                     }`}
                   >
-                    {has ? "✓" : "·"}
+                    {has ? <Check className="size-4" /> : <Lock className="size-3.5" />}
                   </span>
-                  <div>
-                    <p className="text-sm font-bold">{badge.name}</p>
-                    <p className="text-xs text-mute">{badge.hint}</p>
-                  </div>
+                  <span className="text-[11px] leading-tight font-bold">{badge.name}</span>
                 </li>
               );
             })}
@@ -252,19 +347,31 @@ export default function ProfilePage() {
 
         <KitchenStats plans={plans} />
 
-        <section className="index-card mb-4 mt-6 flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
-          <div>
-            <h2 className="font-display text-xl font-semibold">Account settings</h2>
-            <p className="mt-1 text-xs text-mute">
-              Cook name, password, data copy and account deletion now live in one place.
-            </p>
-          </div>
-          <Link
-            href="/settings"
-            className="min-h-11 rounded-sm border border-line px-4 py-2 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+        {/* Rows, not cards: every account action is one thumb tall. */}
+        <section className="mt-2 border-t border-line" aria-label="Account">
+          {[
+            { href: "/settings", label: "Account settings", Icon: Settings },
+            { href: "/friends", label: "My comares", Icon: Users },
+            { href: "/help", label: "Help and feedback", Icon: CircleHelp },
+          ].map(({ href, label, Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              className="flex min-h-14 items-center gap-3 border-b border-line px-5 transition-colors active:bg-paper-deep sm:px-7"
+            >
+              <Icon className="size-4 text-mute" aria-hidden="true" />
+              <span className="flex-1 text-sm font-bold">{label}</span>
+              <ChevronRight className="size-4 text-mute" aria-hidden="true" />
+            </Link>
+          ))}
+          <button
+            type="button"
+            onClick={() => void leave()}
+            className="flex min-h-14 w-full items-center gap-3 px-5 text-brake transition-colors active:bg-paper-deep sm:px-7"
           >
-            Open settings
-          </Link>
+            <LogOut className="size-4" aria-hidden="true" />
+            <span className="flex-1 text-left text-sm font-bold">Sign out</span>
+          </button>
         </section>
       </main>
       <Footer />

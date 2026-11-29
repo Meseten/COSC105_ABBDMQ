@@ -8,9 +8,11 @@
  * can never inject markup into the page.
  */
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { GREETING, QUICK_ASKS, useChefChat } from "@/lib/chef-chat";
+import { useSession } from "@/lib/auth";
 import { CociMascot } from "./CociMascot";
 
 /**
@@ -28,6 +30,8 @@ export function PanMascot({ className = "" }: { className?: string }) {
 
 export default function ChefDock() {
   const pathname = usePathname();
+  const session = useSession();
+  const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const { turns, busy, ask, clear, bottomRef } = useChefChat();
@@ -73,8 +77,12 @@ export default function ChefDock() {
           id="chef-pan-dock"
           role="dialog"
           aria-label="Chef Pan, cooking help chat"
-          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[72dvh] min-h-[26rem] animate-pop flex-col overflow-hidden rounded-t-md border border-line bg-card shadow-[0_-2px_10px_rgb(0_0_0/12%)] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:max-h-none lg:h-[32rem] lg:w-96 lg:rounded-md lg:shadow-[0_4px_16px_rgb(0_0_0/16%)]"
+          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] min-h-[26rem] animate-sheet flex-col overflow-hidden rounded-t-3xl border border-line bg-card shadow-[0_-2px_10px_rgb(0_0_0/12%)] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:max-h-none lg:h-[32rem] lg:w-96 lg:rounded-2xl lg:shadow-[0_4px_16px_rgb(0_0_0/16%)]"
         >
+          <div
+            aria-hidden="true"
+            className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line lg:hidden"
+          />
           <header className="flex items-center gap-2 border-b border-line bg-paper-deep px-4 py-3">
             <span className="flex size-8 items-center justify-center rounded-full bg-herb text-paper">
               <PanMascot className="size-[22px]" />
@@ -140,6 +148,19 @@ export default function ChefDock() {
             </div>
           )}
 
+          {session !== undefined && !signedIn ? (
+            <div className="border-t border-line bg-card px-4 py-4">
+              <p className="text-sm text-mute">
+                Chef Pan chats need an account, so the shared kitchen key stays safe.
+              </p>
+              <Link
+                href="/login"
+                className="mt-3 inline-flex min-h-10 items-center rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+              >
+                Sign in to chat
+              </Link>
+            </div>
+          ) : (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -174,6 +195,7 @@ export default function ChefDock() {
               )}
             </button>
           </form>
+          )}
         </section>
       )}
 
@@ -185,7 +207,7 @@ export default function ChefDock() {
         aria-controls="chef-pan-dock"
         aria-label={open ? "Close the Chef Pan chat" : "Chat with Chef Pan"}
         title={open ? "Close Chef Pan" : "Chat with Chef Pan"}
-        className="no-print fixed z-50 flex size-14 items-center justify-center rounded-full bg-brake text-on-brake shadow-[0_3px_8px_rgb(0_0_0/28%)] transition-transform hover:scale-105 max-lg:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:right-[calc(1rem+env(safe-area-inset-right))] lg:bottom-6 lg:right-6 lg:size-16"
+        className="no-print fixed z-50 flex size-14 items-center justify-center rounded-full bg-brake text-on-brake shadow-[0_3px_8px_rgb(0_0_0/28%)] transition-transform hover:scale-105 max-lg:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-lg:right-[calc(1.25rem+env(safe-area-inset-right))] lg:bottom-6 lg:right-6 lg:size-16"
       >
         {open ? <X className="size-6" aria-hidden="true" /> : <PanMascot className="size-10" />}
       </button>

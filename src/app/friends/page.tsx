@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
 import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
+import Avatar from "@/components/Avatar";
 import { getSignedInUserId } from "@/lib/plans";
 import {
   loadFollowers,
@@ -19,43 +20,41 @@ import { Lock, UserPlus } from "lucide-react";
 
 type Tab = "discover" | "crew" | "followers";
 
-function CookCard({
+const TABS: { key: Tab; label: string }[] = [
+  { key: "discover", label: "Kitchens to peek" },
+  { key: "crew", label: "My comares" },
+  { key: "followers", label: "They follow me" },
+];
+
+function CookRowItem({
   cook,
-  onFollow,
+  action,
 }: {
   cook: CookRow;
-  onFollow: (cook: CookRow) => void;
+  action: React.ReactNode;
 }) {
   return (
-    <li className="index-card flex items-center gap-3 p-4">
+    <li className="flex items-center gap-3 px-5 py-3 sm:px-7">
       <Link
         href={`/cooks/${cook.id}`}
-        className="story-ring block shrink-0 rounded-full p-[2px]"
+        className="shrink-0 rounded-full active:opacity-70"
         title={`Open ${cook.display_name}'s kitchen`}
       >
-        <span className="flex size-11 items-center justify-center rounded-full bg-paper-deep font-display text-base font-bold">
-          {cook.display_name.slice(0, 1).toUpperCase()}
-        </span>
+        <Avatar name={cook.display_name} size={44} />
       </Link>
       <div className="min-w-0 flex-1">
-        <Link href={`/cooks/${cook.id}`} className="block truncate text-sm font-bold hover:text-herb">
+        <Link
+          href={`/cooks/${cook.id}`}
+          className="block truncate text-sm font-bold active:opacity-70"
+        >
           {cook.display_name}
         </Link>
-        <p className="truncate text-xs text-mute">
+        <p className="truncate text-[11px] text-mute">
           {cook.plan_count} {cook.plan_count === 1 ? "board" : "boards"} ·{" "}
-          {cook.plan_count === 1 ? "it" : "they"} fed people ·{" "}
           {cook.is_private ? "private kitchen" : "open kitchen"}
         </p>
       </div>
-      <button
-        type="button"
-        onClick={() => onFollow(cook)}
-        aria-label={`Follow ${cook.display_name}`}
-        className="min-h-10 shrink-0 rounded-sm px-4 text-sm font-bold text-paper transition-colors hover:opacity-90 bg-herb"
-        title={`Follow ${cook.display_name}`}
-      >
-        <UserPlus className="size-4" aria-hidden="true" />
-      </button>
+      {action}
     </li>
   );
 }
@@ -117,17 +116,15 @@ export default function FriendsPage() {
     return (
       <>
         <Masthead />
-        <main id="pp-main" className="mx-auto max-w-xl px-5 py-16 text-center">
-          <BackButton fallbackHref="/" label="Back to the planner" />
-          <br />
-          <h1 className="mt-4 font-display text-3xl font-semibold">Meet your comares</h1>
-          <p className="mt-2 text-sm text-mute">
+        <main id="pp-main" className="mx-auto w-full max-w-xl px-5 py-20 text-center sm:px-7">
+          <h1 className="font-display text-3xl font-semibold">Meet your comares</h1>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-mute">
             Follow cooks you like, see their boards first, and pick who gets to see your
             kitchen when it is private.
           </p>
           <Link
             href="/login"
-            className="mt-6 inline-block rounded-sm bg-herb px-5 py-3 text-sm font-bold text-paper"
+            className="mt-6 inline-flex min-h-11 items-center rounded-full bg-herb px-6 text-sm font-bold text-paper active:opacity-70"
           >
             Sign in
           </Link>
@@ -137,37 +134,35 @@ export default function FriendsPage() {
     );
   }
 
-  const TAB_INFO: { key: Tab; label: string }[] = [
-    { key: "discover", label: "Kitchens to peek" },
-    { key: "crew", label: "My comares" },
-    { key: "followers", label: "They follow me" },
-  ];
-
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto max-w-2xl px-5 sm:px-8">
-        <div className="pt-6">
+      <main id="pp-main" className="mx-auto w-full max-w-xl pb-4">
+        <div className="px-5 pt-3 sm:px-7">
           <BackButton fallbackHref="/profile" label="Back to your profile" />
         </div>
-        <section className="py-6">
-          <h1 className="font-display text-3xl font-semibold">Your comares</h1>
-          <p className="mt-1 max-w-lg text-sm text-mute">
-            The cooks you keep up with, the ones keeping up with you, and kitchens worth a
-            peek when you feel like wandering.
+
+        <section className="px-5 pt-4 sm:px-7">
+          <h1 className="font-display text-[2rem] leading-tight font-semibold">Your comares</h1>
+          <p className="mt-0.5 text-sm text-mute">
+            The cooks you keep up with, and the kitchens worth a peek.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Cook lists">
-            {TAB_INFO.map((t) => (
+          <div
+            className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1"
+            role="tablist"
+            aria-label="Cook lists"
+          >
+            {TABS.map((t) => (
               <button
                 key={t.key}
                 type="button"
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                className={`min-h-10 rounded-sm border px-4 text-sm font-bold transition-colors ${
+                className={`min-h-9 shrink-0 rounded-full px-3.5 text-sm font-bold transition-colors ${
                   tab === t.key
-                    ? "border-herb bg-herb text-paper"
-                    : "border-line bg-card text-mute hover:text-herb"
+                    ? "bg-herb text-paper"
+                    : "bg-paper-deep text-ink-soft active:opacity-70 hover:text-herb"
                 }`}
               >
                 {t.label}
@@ -177,76 +172,59 @@ export default function FriendsPage() {
         </section>
 
         {rows === null ? (
-          <p className="py-8 text-sm text-mute">
+          <p className="mt-2 border-t border-line px-5 py-8 text-sm text-mute sm:px-7">
             <span className="simmer">Knocking on kitchens...</span>
           </p>
         ) : rows.length === 0 ? (
-          <section className="index-card max-w-xl p-6">
-            {tab === "discover" ? (
-              <>
-                <p className="font-display text-xl font-semibold">Every kitchen is idle</p>
-                <p className="mt-2 text-sm text-mute">
-                  No active cooks right now. When people plan meals, they surface here with
-                  a follow button.
-                </p>
-              </>
-            ) : tab === "crew" ? (
-              <>
-                <p className="font-display text-xl font-semibold">No one in your comares yet</p>
-                <p className="mt-2 text-sm text-mute">
-                  Flip to the first tab and follow a cook or two. Their boards land on the
-                  community feed.
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="font-display text-xl font-semibold">Quiet week on your board</p>
-                <p className="mt-2 text-sm text-mute">
-                  Nobody follows you yet. Share a plan and the board does the talking.
-                </p>
-              </>
-            )}
+          <section className="mt-2 border-t border-line px-5 py-8 sm:px-7">
+            <p className="text-base font-bold">
+              {tab === "discover"
+                ? "Every kitchen is idle"
+                : tab === "crew"
+                  ? "No one in your comares yet"
+                  : "Quiet week on your board"}
+            </p>
+            <p className="mt-1 text-sm text-mute">
+              {tab === "discover"
+                ? "No active cooks right now. When people plan meals, they surface here."
+                : tab === "crew"
+                  ? "Follow a cook or two. Their boards land on the community feed."
+                  : "Nobody follows you yet. Share a plan and the board does the talking."}
+            </p>
           </section>
         ) : (
           <>
-            <ul className="grid gap-3 pb-6">
-              {tab === "crew"
-                ? (rows as CookRow[]).map((cook) => (
-                    <li key={cook.id} className="index-card flex items-center gap-3 p-4">
-                      <Link
-                        href={`/cooks/${cook.id}`}
-                        className="story-ring block shrink-0 rounded-full p-[2px]"
-                      >
-                        <span className="flex size-11 items-center justify-center rounded-full bg-paper-deep font-display text-base font-bold">
-                          {cook.display_name.slice(0, 1).toUpperCase()}
-                        </span>
-                      </Link>
-                      <div className="min-w-0 flex-1">
-                        <Link
-                          href={`/cooks/${cook.id}`}
-                          className="block truncate text-sm font-bold hover:text-herb"
-                        >
-                          {cook.display_name}
-                        </Link>
-                        <p className="truncate text-xs text-mute">
-                          following · {cook.is_private ? "private kitchen" : "open kitchen"}
-                        </p>
-                      </div>
+            <ul className="mt-2 divide-y divide-line border-t border-line">
+              {rows.map((cook) => (
+                <CookRowItem
+                  key={cook.id}
+                  cook={cook}
+                  action={
+                    tab === "crew" ? (
                       <button
                         type="button"
                         onClick={() => void removeFollow(cook)}
-                        className="min-h-10 shrink-0 rounded-sm border border-line px-4 text-sm font-bold transition-colors hover:border-brake hover:text-brake"
+                        className="min-h-9 shrink-0 rounded-full border border-line px-3.5 text-xs font-bold transition-colors active:bg-paper-deep hover:border-brake hover:text-brake"
                       >
                         Following
                       </button>
-                    </li>
-                  ))
-                : rows.map((cook) => (
-                    <CookCard key={cook.id} cook={cook} onFollow={(c) => void follow(c)} />
-                  ))}
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void follow(cook)}
+                        aria-label={`Follow ${cook.display_name}`}
+                        className="flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-herb px-3.5 text-xs font-bold text-paper transition-opacity active:opacity-70 hover:opacity-90"
+                      >
+                        <UserPlus className="size-3.5" aria-hidden="true" />
+                        Follow
+                      </button>
+                    )
+                  }
+                />
+              ))}
             </ul>
             {tab === "crew" && (
-              <p className="mb-8 flex items-center gap-1.5 text-xs text-mute">
+              <p className="flex items-center gap-1.5 px-5 py-4 text-[11px] text-mute sm:px-7">
                 <Lock className="size-3" aria-hidden="true" />
                 Followers matter only when a kitchen is private, then followers get past the
                 curtain.

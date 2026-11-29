@@ -17,7 +17,7 @@ import {
 import { BOARD_TAGS } from "@/lib/tags";
 import { db } from "@/lib/db";
 import { useSession } from "@/lib/auth";
-import { Share2, Bookmark } from "lucide-react";
+import { Share2, Bookmark, Search, Plus, Users } from "lucide-react";
 import { savedPostIds, saveBoard, unsaveBoard } from "@/lib/saves";
 import { pesos } from "@/lib/types";
 import Avatar from "@/components/Avatar";
@@ -41,6 +41,16 @@ function when(iso: string): string {
     new Date(iso),
   );
 }
+
+const SORTS: { value: BoardSort; label: string }[] = [
+  { value: "new", label: "Newest" },
+  { value: "loved", label: "Most loved" },
+  { value: "trending", label: "Trending" },
+];
+
+const chip = "min-h-9 shrink-0 rounded-full px-3.5 text-sm font-bold transition-colors";
+const chipOn = "bg-herb text-paper";
+const chipOff = "bg-paper-deep text-ink-soft active:opacity-70 hover:text-herb";
 
 export default function CommunityPage() {
   const session = useSession();
@@ -196,173 +206,176 @@ export default function CommunityPage() {
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto max-w-5xl px-5 sm:px-8">
-        <section className="py-8 sm:flex sm:items-end sm:justify-between sm:gap-6">
-          <div>
-            <h1 className="font-display text-3xl font-semibold">The community board</h1>
-            <p className="mt-1 max-w-xl text-sm text-mute">
-              Real meal plans posted by cooks here: what they had, what it cost, and what
-              they ate each night. Tap the heart so they know it helped.
+      <main id="pp-main" className="mx-auto w-full max-w-xl pb-2">
+        {/* Title row: the page name and the two things you do from here. */}
+        <section className="flex items-end justify-between gap-3 px-5 pt-5 sm:px-7">
+          <div className="min-w-0">
+            <h1 className="font-display text-[2rem] leading-tight font-semibold">Community</h1>
+            <p className="mt-0.5 text-sm text-mute">
+              Plans from cooks here. Double-tap a board to heart it.
             </p>
           </div>
-          <div className="mt-4 flex w-full flex-wrap items-center gap-2 sm:mt-0 sm:w-auto sm:gap-3">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search the board..."
-              aria-label="Search the community board"
-              className="h-10 w-full px-3 text-sm sm:w-44"
-            />
-           <div className="flex overflow-hidden rounded-sm border border-line" role="group" aria-label="Sort the board">
-              <button
-                type="button"
-                aria-pressed={sort === "new"}
-                onClick={() => setSort("new")}
-                className={`min-h-10 px-3 text-sm font-bold transition-colors ${
-                  sort === "new" ? "bg-herb text-paper" : "bg-card text-mute hover:text-herb"
-                }`}
-              >
-                Newest
-              </button>
-              <button
-                type="button"
-                aria-pressed={sort === "loved"}
-                onClick={() => setSort("loved")}
-                className={`min-h-10 border-l border-line px-3 text-sm font-bold transition-colors ${
-                  sort === "loved" ? "bg-herb text-paper" : "bg-card text-mute hover:text-herb"
-                }`}
-              >
-                Most loved
-              </button>
-              <button
-                type="button"
-                aria-pressed={sort === "trending"}
-                onClick={() => setSort("trending")}
-                className={`min-h-10 border-l border-line px-3 text-sm font-bold transition-colors ${
-                  sort === "trending" ? "bg-herb text-paper" : "bg-card text-mute hover:text-herb"
-                }`}
-              >
-                Trending
-              </button>
-            </div>
-            <select
-              value={tag}
-              onChange={(e) => setTag(e.target.value)}
-              aria-label="Filter by tag"
-              className="h-10 px-2 text-sm"
-            >
-              <option value="">Any tag</option>
-              {BOARD_TAGS.map((t) => (
-                <option key={t} value={t}>
-                  #{t}
-                </option>
-              ))}
-            </select>
-            <div
-              className="flex overflow-hidden rounded-sm border border-line"
-              role="group"
-              aria-label="Whose boards to show"
-            >
-              {(
-                [
-                  ["all", "Everyone"],
-                  ["comares", "Comares"],
-                  ["mine", "Mine"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={scope === value}
-                  onClick={() => setScope(value)}
-                  className={`min-h-10 px-3 text-sm font-bold transition-colors ${
-                    scope === value ? "bg-herb text-paper" : "bg-card text-mute hover:text-herb"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <select
-              value={maxBudget}
-              onChange={(e) => setMaxBudget(Number(e.target.value))}
-              aria-label="Filter by budget"
-              className="h-10 px-2 text-sm"
-            >
-              <option value={0}>Any budget</option>
-              <option value={500}>Under ₱500</option>
-              <option value={1000}>Under ₱1,000</option>
-            </select>
-            <select
-              value={maxDays}
-              onChange={(e) => setMaxDays(Number(e.target.value))}
-              aria-label="Filter by days"
-              className="h-10 px-2 text-sm"
-            >
-              <option value={0}>Any days</option>
-              <option value={1}>One day</option>
-              <option value={2}>Two days or more</option>
-            </select>
+          <div className="flex shrink-0 items-center gap-1 pb-1">
             <Link
               href="/friends"
-              className="min-h-10 rounded-sm border border-line bg-card px-4 py-2 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+              aria-label="My comares"
+              title="My comares"
+              className="flex size-10 items-center justify-center rounded-full text-ink-soft transition-colors active:bg-paper-deep hover:text-herb"
             >
-              My comares
+              <Users className="size-5" aria-hidden="true" />
             </Link>
             <Link
               href="/saved"
-              className="min-h-10 rounded-sm bg-herb px-4 py-2 text-sm font-bold text-paper transition-opacity hover:opacity-90"
+              aria-label="Share yours"
+              title="Share one of your plans"
+              className="flex size-10 items-center justify-center rounded-full bg-herb text-paper transition-opacity active:opacity-70 hover:opacity-90"
             >
-              Share yours
+              <Plus className="size-5" aria-hidden="true" />
             </Link>
           </div>
         </section>
 
-        {board.length > 0 && (
-          <section className="mb-6" aria-label="Top cooks">
-            <ul className="no-scrollbar flex gap-4 overflow-x-auto pb-1">
-            {board.map((cook) => (
-              <li key={cook.id} className="w-[72px] shrink-0">
-                <Link
-                  href={`/cooks/${cook.id}`}
-                  title={`${cook.display_name} · open their kitchen`}
-                  className="group flex flex-col items-center gap-1.5"
-                >
-                  <span className="story-ring block rounded-full p-[2.5px] transition-transform group-hover:scale-105 group-focus-visible:scale-105">
-                    <Avatar name={cook.display_name} url={cook.avatar_url} size={52} />
-                  </span>
-                  <span className="block w-[68px] truncate text-center text-[11px] font-bold text-mute">
-                    {cook.display_name}
-                  </span>
-                </Link>
-              </li>
+        {/* Search reads as a field you tap, not a boxed form control. */}
+        <div className="relative mt-3 px-5 sm:px-7">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-8 size-4 -translate-y-1/2 text-mute sm:left-10"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search cooks, dishes, tags"
+            aria-label="Search the community board"
+            className="h-11 w-full rounded-full border-0 bg-paper-deep pr-4 pl-10 text-sm"
+          />
+        </div>
+
+        {/* Sort chips. */}
+        <div
+          className="no-scrollbar mt-3 flex gap-2 overflow-x-auto px-5 pb-1 sm:px-7"
+          role="group"
+          aria-label="Sort the board"
+        >
+          {SORTS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={sort === option.value}
+              onClick={() => setSort(option.value)}
+              className={`${chip} ${sort === option.value ? chipOn : chipOff}`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Whose boards and the three filters, all in one thumb row. */}
+        <div
+          className="no-scrollbar mt-1.5 flex items-center gap-2 overflow-x-auto px-5 pb-2 sm:px-7"
+          role="group"
+          aria-label="Whose boards to show"
+        >
+          {(
+            [
+              ["all", "Everyone"],
+              ["comares", "Comares"],
+              ["mine", "Mine"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={scope === value}
+              onClick={() => setScope(value)}
+              className={`${chip} ${scope === value ? chipOn : chipOff}`}
+            >
+              {label}
+            </button>
+          ))}
+          <span aria-hidden="true" className="h-5 w-px shrink-0 bg-line" />
+          <select
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            aria-label="Filter by tag"
+            className="h-9 shrink-0 rounded-full border-0 bg-paper-deep px-3 text-sm font-bold text-ink-soft"
+          >
+            <option value="">Any tag</option>
+            {BOARD_TAGS.map((t) => (
+              <option key={t} value={t}>
+                #{t}
+              </option>
             ))}
-          </ul>
-            <p className="mt-1 text-[11px] text-mute">
-              Tap a cook to open their kitchen, then follow them for their next boards.
-            </p>
+          </select>
+          <select
+            value={maxBudget}
+            onChange={(e) => setMaxBudget(Number(e.target.value))}
+            aria-label="Filter by budget"
+            className="h-9 shrink-0 rounded-full border-0 bg-paper-deep px-3 text-sm font-bold text-ink-soft"
+          >
+            <option value={0}>Any budget</option>
+            <option value={500}>Under ₱500</option>
+            <option value={1000}>Under ₱1,000</option>
+          </select>
+          <select
+            value={maxDays}
+            onChange={(e) => setMaxDays(Number(e.target.value))}
+            aria-label="Filter by days"
+            className="h-9 shrink-0 rounded-full border-0 bg-paper-deep px-3 text-sm font-bold text-ink-soft"
+          >
+            <option value={0}>Any days</option>
+            <option value={1}>One day</option>
+            <option value={2}>Two days or more</option>
+          </select>
+        </div>
+
+        {board.length > 0 && (
+          <section aria-label="Top cooks" className="border-t border-line py-3">
+            <ul className="no-scrollbar flex gap-4 overflow-x-auto px-5 sm:px-7">
+              {board.map((cook) => (
+                <li key={cook.id} className="w-[68px] shrink-0">
+                  <Link
+                    href={`/cooks/${cook.id}`}
+                    title={`${cook.display_name} · open their kitchen`}
+                    className="flex flex-col items-center gap-1.5 active:opacity-70"
+                  >
+                    <span className="story-ring block rounded-full p-[2.5px]">
+                      <Avatar name={cook.display_name} url={cook.avatar_url} size={52} />
+                    </span>
+                    <span className="block w-[64px] truncate text-center text-[11px] font-bold text-mute">
+                      {cook.display_name}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </section>
         )}
 
         {shown === null ? (
-          <p className="py-8 text-sm text-mute">
+          <p className="border-t border-line px-5 py-8 text-sm text-mute sm:px-7">
             <span className="simmer">Walking the stalls...</span>
           </p>
         ) : shown.length === 0 ? (
-          <div className="index-card max-w-xl p-6">
-            <p className="font-display text-xl font-semibold">No posts here yet</p>
-            <p className="mt-2 text-sm text-mute">
+          <div className="border-t border-line px-5 py-10 sm:px-7">
+            <p className="text-base font-bold">No posts here yet</p>
+            <p className="mt-1 text-sm text-mute">
               Save a plan to your kitchen, then tap Share to put it on the board.
             </p>
+            <Link
+              href="/saved"
+              className="mt-4 inline-flex min-h-10 items-center rounded-full bg-herb px-5 text-sm font-bold text-paper active:opacity-70"
+            >
+              Open my kitchen
+            </Link>
           </div>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="divide-y divide-line border-t border-line">
             {shown.map((plan, i) => (
               <li
                 key={plan.id}
                 onClick={() => tapCard(plan)}
-                className="animate-rise index-card relative flex flex-col p-4"
+                className="animate-rise relative px-5 py-4 sm:px-7"
                 style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}
               >
                 {burst?.id === plan.id && (
@@ -379,87 +392,81 @@ export default function CommunityPage() {
                     </svg>
                   </span>
                 )}
-                <div className="flex items-center justify-between gap-2">
+
+                {/* Post header: who cooked, when, and what it cost. */}
+                <div className="flex items-center gap-2.5">
                   <Link
                     href={`/cooks/${plan.user_id}`}
-                    className="flex min-w-0 items-center gap-2"
+                    className="flex min-w-0 items-center gap-2.5 active:opacity-70"
                     title="Open their kitchen"
                   >
-                    <Avatar name={plan.cook_name} url={plan.cook_avatar} size={28} />
-                    <span className="truncate text-xs font-bold hover:text-herb">
-                      {plan.cook_name ?? "A cook here"}
+                    <Avatar name={plan.cook_name} url={plan.cook_avatar} size={34} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-bold">
+                        {plan.cook_name ?? "A cook here"}
+                      </span>
+                      <span className="block truncate text-[11px] text-mute">
+                        {when(plan.created_at)} · {plan.plan.mealPlan.length}{" "}
+                        {plan.plan.mealPlan.length === 1 ? "day" : "days"} · ~
+                        {pesos(plan.plan.financialSummary.totalEstimatedCost)}
+                      </span>
                     </span>
                   </Link>
-                  <p className="shrink-0 text-xs text-mute">{when(plan.created_at)}</p>
-                </div>
-                <h2 className="mt-2 font-display text-lg font-semibold">{plan.title}</h2>
-                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-mute">
-                  {plan.view_count > 0 && <span>{plan.view_count} views ·</span>}
                   {plan.visibility === "buddies" && (
-                    <span className="flex items-center gap-1 rounded bg-paper-deep px-1.5 py-0.5 text-[10px] font-bold text-sun">
+                    <span className="ml-auto flex shrink-0 items-center gap-1 rounded-full bg-paper-deep px-2 py-0.5 text-[10px] font-bold text-sun">
                       <svg viewBox="0 0 16 16" aria-hidden="true" className="size-3">
                         <path
-                          d="M5 6.5V4.8a3 3 0 0 1 6 0v1.7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"
+                          d="M5 6.5V4.8a3 3 0 0 1 6 0v1.7"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
                         />
                         <rect x="3.6" y="6.5" width="8.8" height="6.4" rx="1.4" fill="currentColor" />
                       </svg>
-                      comares only
+                      comares
                     </span>
                   )}
-                  {plan.plan.mealPlan.length} {plan.plan.mealPlan.length === 1 ? "day" : "days"} ·{" "}
-                  {plan.plan.shoppingList.length} items · ~{pesos(plan.plan.financialSummary.totalEstimatedCost)}
+                </div>
+
+                <h2 className="mt-2.5 text-[15px] leading-snug font-bold">{plan.title}</h2>
+                <p className="mt-1 text-sm text-mute">
+                  {plan.plan.mealPlan[0]?.meals?.dinner?.name ?? "Nothing set yet"} on the first
+                  night
+                  {plan.view_count > 0 && <span> · {plan.view_count} views</span>}
                 </p>
-                <p className="mt-2 text-sm">
-                  {plan.plan.mealPlan[0]?.meals?.dinner?.name ?? "Nothing set yet"} on the first night
-                </p>
+
                 {plan.tags.length > 0 && (
-                  <p className="mt-1.5 flex flex-wrap gap-1">
+                  <p className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-[11px] font-bold text-herb">
                     {plan.tags.map((t) => (
-                      <span key={t} className="rounded bg-paper-deep px-1.5 py-0.5 text-[10px] font-bold text-mute">
-                        #{t}
-                      </span>
+                      <span key={t}>#{t}</span>
                     ))}
                   </p>
                 )}
+
+                {/* The photo runs edge to edge on a phone, like a feed. */}
                 {plan.photo_url && (
-                  <Image
-                    src={plan.photo_url}
-                    alt={`Photo of ${plan.title}`}
-                    width={600}
-                    height={300}
-                    sizes="(max-width: 640px) 100vw, 33vw"
-                    className="mt-2 h-36 w-full rounded-sm object-cover"
-                  />
+                  <div className="-mx-5 mt-3 sm:mx-0">
+                    <Image
+                      src={plan.photo_url}
+                      alt={`Photo of ${plan.title}`}
+                      width={900}
+                      height={600}
+                      sizes="(max-width: 640px) 100vw, 576px"
+                      className="h-64 w-full object-cover sm:rounded-xl"
+                    />
+                  </div>
                 )}
-                <div className="mt-3 flex items-center gap-2">
-                  <Link
-                    href={`/community/${plan.id}`}
-                    className="min-h-10 flex-1 rounded-sm border border-line bg-card px-3 py-2 text-center text-sm font-bold transition-colors hover:border-herb hover:text-herb"
-                  >
-                    Open the plan
-                  </Link>
-                  <button
-                    type="button"
-                    aria-label={`Share the link to ${plan.title}`}
-                    onClick={() => {
-                      navigator.clipboard
-                        .writeText(`${window.location.origin}/community/${plan.id}`)
-                        .then(() => toast.success("Link copied. Pass it around."))
-                        .catch(() => toast.error("The browser blocked the copy."));
-                    }}
-                    className="flex min-h-10 w-10 items-center justify-center rounded-sm border border-line bg-card text-sm transition-colors hover:border-herb hover:text-herb"
-                  >
-                    <Share2 className="size-4" aria-hidden="true" />
-                  </button>
+
+                {/* Action bar: bare icons and labels, no boxes. */}
+                <div className="mt-2 flex items-center gap-0.5">
                   <button
                     type="button"
                     onClick={() => void like(plan)}
                     aria-pressed={plan.liked}
                     aria-label={plan.liked ? "Unlike" : "Like"}
-                    className={`flex min-h-10 items-center gap-1.5 rounded-sm px-3 text-sm font-bold transition-colors ${
-                      plan.liked
-                        ? "bg-brake text-on-brake"
-                        : "border border-line hover:border-brake hover:text-brake"
+                    className={`flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-xs font-bold transition-colors active:bg-paper-deep ${
+                      plan.liked ? "text-brake" : "text-ink-soft hover:text-brake"
                     }`}
                   >
                     <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4">
@@ -471,6 +478,26 @@ export default function CommunityPage() {
                       />
                     </svg>
                     {plan.like_count}
+                  </button>
+                  <Link
+                    href={`/community/${plan.id}`}
+                    className="flex min-h-10 flex-1 items-center justify-center rounded-lg text-xs font-bold text-ink-soft transition-colors active:bg-paper-deep hover:text-herb"
+                  >
+                    Open the plan
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label={`Share the link to ${plan.title}`}
+                    title="Copy the link"
+                    onClick={() => {
+                      navigator.clipboard
+                        .writeText(`${window.location.origin}/community/${plan.id}`)
+                        .then(() => toast.success("Link copied. Pass it around."))
+                        .catch(() => toast.error("The browser blocked the copy."));
+                    }}
+                    className="flex size-10 items-center justify-center rounded-lg text-ink-soft transition-colors active:bg-paper-deep hover:text-herb"
+                  >
+                    <Share2 className="size-4" aria-hidden="true" />
                   </button>
                   {userId && userId !== plan.user_id && (
                     <button
@@ -503,10 +530,10 @@ export default function CommunityPage() {
                       aria-pressed={shelved.has(plan.id)}
                       aria-label={shelved.has(plan.id) ? "Take off the shelf" : "Save to try"}
                       title={shelved.has(plan.id) ? "On your want-to-try shelf" : "Save to try"}
-                      className={`flex min-h-10 w-10 items-center justify-center rounded-sm border text-sm transition-colors ${
+                      className={`flex size-10 items-center justify-center rounded-lg transition-colors active:bg-paper-deep ${
                         shelved.has(plan.id)
-                          ? "border-sun bg-sun text-on-brake"
-                          : "border-line hover:border-sun hover:text-sun-deep"
+                          ? "text-sun-deep"
+                          : "text-ink-soft hover:text-sun-deep"
                       }`}
                     >
                       <Bookmark
@@ -523,12 +550,12 @@ export default function CommunityPage() {
         )}
 
         {shown && shown.length > 0 && hasMore && (
-          <div className="mb-10 mt-5 flex justify-center">
+          <div className="flex justify-center px-5 py-5">
             <button
               type="button"
               onClick={() => void loadMore()}
               disabled={loadingMore}
-              className="min-h-11 rounded-sm border border-line bg-card px-6 text-sm font-bold transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+              className="min-h-10 rounded-full border border-line px-6 text-sm font-bold transition-colors active:bg-paper-deep hover:border-herb hover:text-herb disabled:opacity-60"
             >
               {loadingMore ? "Bringing more..." : "Load more boards"}
             </button>

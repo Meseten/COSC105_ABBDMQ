@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 import { CircleHelp, MessageCircleHeart, Send } from "lucide-react";
 import Masthead from "@/components/Masthead";
@@ -50,6 +51,7 @@ const TOPICS = [
 
 export default function HelpPage() {
   const session = useSession();
+  const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [topic, setTopic] = useState("general");
@@ -62,6 +64,10 @@ export default function HelpPage() {
   }, [query]);
 
   const send = async () => {
+    if (!signedIn) {
+      toast.error("Sign in to send feedback.");
+      return;
+    }
     if (message.trim().length < 5) {
       toast.error("Tell us a bit more than a wave.");
       return;
@@ -139,17 +145,42 @@ export default function HelpPage() {
           )}
         </ul>
 
-        <section className="index-card my-10 p-5 sm:p-6">
+        <section className="my-10 border-t border-line pt-5">
           <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
             <MessageCircleHeart className="size-5 text-herb" aria-hidden="true" />
             Send feedback
           </h2>
+          {session === undefined ? (
+            <p className="mt-1 text-sm text-mute">
+              <span className="simmer">Deciding who you are...</span>
+            </p>
+          ) : !signedIn ? (
+            <div className="mt-1">
+              <p className="text-sm text-mute">
+                Feedback needs an account now, so the inbox stays readable and spam-free.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-11 items-center rounded-full bg-herb px-5 text-sm font-bold text-paper active:opacity-70"
+                >
+                  Sign in to send feedback
+                </Link>
+                <span className="text-xs text-mute">
+                  Or email{" "}
+                  <a
+                    href="mailto:benjamesduag.edu@gmail.com"
+                    className="font-bold text-herb underline underline-offset-4"
+                  >
+                    benjamesduag.edu@gmail.com
+                  </a>
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
           <p className="mt-1 text-xs text-mute">
-            {session === undefined
-              ? "Deciding who you are..."
-              : (session && !session.user.is_anonymous)
-                ? "Signed in: feedback lands in the admin inbox tied to your account."
-                : "Sending as a guest: the developer still reads every message."}
+            Signed in: feedback lands in the admin inbox tied to your account.
           </p>
           <label className="mt-3 flex flex-col gap-1 text-sm font-bold">
             Topic
@@ -196,6 +227,8 @@ export default function HelpPage() {
               </a>
             </span>
           </div>
+            </>
+          )}
         </section>
       </main>
       <Footer />

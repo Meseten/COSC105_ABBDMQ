@@ -1,4 +1,4 @@
-# PantryPal: Product Requirements Document
+# coci: Product Requirements Document
 
 **Recipe and Meal Planning Assistant (PWA)** for COSC 105, Intelligent
 Systems, Cavite State University Naic.
@@ -7,7 +7,7 @@ Systems, Cavite State University Naic.
 
 ## 1. Executive Summary
 
-PantryPal turns the question every student household knows ("What can I cook
+coci turns the question every student household knows ("What can I cook
 with what's already in my pantry?") into a working answer. The user lists the
 ingredients they own, their servings, diet rules, cuisine preference, and a
 weekly grocery budget in pesos. The app calls Google Gemini through its own
@@ -29,7 +29,7 @@ Goals:
 - PWA is fully installable, has a service worker with real caching strategies,
   and shelters the user's saved plans from losing connection.
 - API keys are server-only. Nothing sensitive ships in any bundle or commit.
-- The design feels like PantryPal, with its own identity (editorial
+- The design feels like coci, with its own identity (editorial
   kitchen-journal voice), not like a generic template.
 
 Non-goals (v1): multi-user accounts with passwords, nutrition databases with
@@ -45,7 +45,7 @@ live demo.
 Scenarii covered by the feature list:
 
 1. **Pantry-first planning.** "I have rice, eggs, garlic, onion, tomatoes and
-   chicken." Seven days, three meals, budget 1500. PantryPal gives a plan
+   chicken." Seven days, three meals, budget 1500. coci gives a plan
    anchored on those items and a short shopping list.
 2. **Budget reality check.** The plan says plainly whether the shopping list
    fits the budget, marked as an estimate.
@@ -145,7 +145,7 @@ Scenarii covered by the feature list:
 
 ## 7. Rubric Alignment (COSC 105, 100 pts)
 
-| Criterion | How PantryPal scores "Excellent" |
+| Criterion | How coci scores "Excellent" |
 |---|---|
 | Web design & UI (20) | Distinct editorial kitchen-journal identity, full light/dark modes with verified contrast, mobile-first responsiveness, empty/loading/error states everywhere, keyboard-accessible everywhere |
 | PWA functionalities (20) | Manifest + service worker + offline shelf + `/offline` page + install prompt + HTTPS host |

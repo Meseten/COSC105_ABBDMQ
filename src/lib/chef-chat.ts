@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { authHeaders } from "./api";
 
 export interface Turn {
   role: "user" | "assistant";
@@ -75,7 +76,7 @@ export function useChefChat() {
       try {
         const res = await fetch("/api/assistant", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(await authHeaders()) },
           body: JSON.stringify({
             messages: [...history, { role: "user", content: text }].slice(-12),
           }),

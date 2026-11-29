@@ -176,10 +176,19 @@ export function useProfile(): {
   return { profile, loading, refresh };
 }
 
+/** Drops the offline cache; every sign-out path should end with this. */
+export function clearPageCache(): void {
+  try {
+    navigator.serviceWorker?.controller?.postMessage({ type: "coci:clear-cache" });
+  } catch {
+    // No service worker, nothing cached.
+  }
+}
+
 export async function signOut(): Promise<void> {
   const sb = db();
-  if (!sb) return;
-  await sb.auth.signOut();
+  if (sb) await sb.auth.signOut();
+  clearPageCache();
 }
 
 export function displayNameFor(user: User | null | undefined): string {

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Fraunces, Atkinson_Hyperlegible } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "react-hot-toast";
@@ -71,15 +72,25 @@ const themeInit = `
 })();
 `;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Middleware mints the CSP nonce per request; Next uses the same value for
+  // its own scripts, and the theme bootstrap needs it explicitly.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+        {/* React does not hydrate the nonce attribute, so the server value can
+            never match. The script has already run by then. */}
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: themeInit }}
+        />
       </head>
       <body className={`${fraunces.variable} ${atkinson.variable} font-body`}>
         <a href="#pp-main" className="skip-link">

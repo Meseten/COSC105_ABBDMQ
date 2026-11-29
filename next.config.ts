@@ -25,15 +25,8 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
           },
-          {
-            // Report-only: watches for anything the future enforce-mode CSP
-            // would block, without breaking the app while we tune it.
-            key: "Content-Security-Policy-Report-Only",
-            value:
-              "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' https://*.supabase.co https://generativelanguage.googleapis.com; " +
-              "font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-          },
+          // The CSP itself is set per request in src/middleware.ts so that it
+          // can carry a nonce.
         ],
       },
     ];

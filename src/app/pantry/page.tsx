@@ -82,18 +82,18 @@ export default function PantryPage() {
     <>
       <Masthead />
       <main id="pp-main" className="mx-auto max-w-3xl px-5 pb-16 sm:px-8">
-        <section className="py-8">
-          <h1 className="flex items-center gap-2 font-display text-3xl font-semibold">
-            <PackageOpen className="size-7 text-herb" aria-hidden="true" />
+        <section className="pt-6 pb-4">
+          <h1 className="flex items-center gap-2 font-display text-[2rem] leading-tight font-semibold">
+            <PackageOpen className="size-6 text-herb" aria-hidden="true" />
             Your pantry
           </h1>
-          <p className="mt-1 text-sm text-mute">
+          <p className="mt-0.5 text-sm text-mute">
             What is already in the kitchen, so the planner stops guessing.{" "}
             {signedIn ? "Synced to your account." : "Kept on this device until you sign in."}
           </p>
         </section>
 
-        <div className="index-card p-5">
+        <div className="border-y border-line py-4">
           <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]">
             <label className="block text-sm font-bold" htmlFor="pantry-name">
               Ingredient
@@ -144,7 +144,7 @@ export default function PantryPage() {
               type="button"
               onClick={() => void add()}
               disabled={busy}
-              className="min-h-11 self-end rounded-sm bg-herb px-4 text-sm font-bold text-paper transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="min-h-11 self-end rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
             >
               Shelve it
             </button>
@@ -156,7 +156,7 @@ export default function PantryPage() {
                 key={q}
                 type="button"
                 onClick={() => void add(q)}
-                className="rounded-full border border-line bg-card px-3 py-1 text-xs font-bold transition-colors hover:border-herb hover:text-herb"
+                className="rounded-full bg-paper-deep px-3 py-1.5 text-xs font-bold text-ink-soft transition-colors active:opacity-70 hover:text-herb"
               >
                 {q}
               </button>
@@ -168,14 +168,14 @@ export default function PantryPage() {
           <button
             type="button"
             onClick={sendToPlanner}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm bg-brake px-4 text-sm font-bold text-on-brake transition-opacity hover:opacity-90"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brake px-5 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 active:opacity-70"
           >
             <ArrowRight className="size-4" aria-hidden="true" />
             Plan around this shelf
           </button>
           <Link
             href="/groceries"
-            className="inline-flex min-h-11 items-center rounded-sm border border-line px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+            className="inline-flex min-h-11 items-center rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-herb"
           >
             Shopping lists
           </Link>
@@ -186,20 +186,22 @@ export default function PantryPage() {
             <span className="simmer">Opening the cupboard...</span>
           </p>
         ) : items.length === 0 ? (
-          <div className="index-card mt-6 p-6">
-            <p className="font-display text-xl font-semibold">Bare shelves</p>
-            <p className="mt-2 text-sm text-mute">
+          <div className="mt-2 border-t border-line py-8">
+            <p className="text-base font-bold">Bare shelves</p>
+            <p className="mt-1 text-sm text-mute">
               Add what you already own. Plans then lean on those first and cost less.
             </p>
           </div>
         ) : (
-          <div className="mt-6 space-y-4">
+          <div className="mt-2 flex flex-col">
             {grouped.map(({ cat, rows }) => (
-              <section key={cat} aria-label={cat} className="index-card p-4">
-                <h2 className="text-sm font-bold capitalize text-sun-deep">{cat}</h2>
-                <ul className="mt-2 divide-y divide-line">
+              <section key={cat} aria-label={cat} className="border-t border-line pt-4 pb-1">
+                <h2 className="text-[11px] font-bold tracking-[0.14em] text-mute uppercase">
+                  {cat}
+                </h2>
+                <ul className="mt-1 divide-y divide-line">
                   {rows.map((item) => (
-                    <li key={item.id} className="flex min-h-11 items-center gap-3">
+                    <li key={item.id} className="flex min-h-12 items-center gap-3">
                       <span className="min-w-0 flex-1 truncate text-sm font-bold">{item.name}</span>
                       {item.quantity && (
                         <span className="text-xs text-mute">{item.quantity}</span>
@@ -208,7 +210,7 @@ export default function PantryPage() {
                         type="button"
                         aria-label={`Remove ${item.name}`}
                         onClick={() => void drop(item)}
-                        className="flex size-9 items-center justify-center rounded-sm text-mute transition-colors hover:text-brake"
+                        className="flex size-9 items-center justify-center rounded-full text-mute transition-colors active:bg-paper-deep hover:text-brake"
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
                       </button>
@@ -217,7 +219,7 @@ export default function PantryPage() {
                 </ul>
               </section>
             ))}
-            <p className="text-xs text-mute">
+            <p className="py-3 text-xs text-mute">
               {items.length} {items.length === 1 ? "ingredient" : "ingredients"} on the shelf
               {signedIn ? ", synced to this account" : ", on this device only"}.
             </p>

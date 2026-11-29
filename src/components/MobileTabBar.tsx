@@ -6,8 +6,8 @@ import { CookingPot, Notebook, Users, Search, CircleUser } from "lucide-react";
 
 /**
  * The phone bar: five thumb-reach tabs, icon over label, the one you are on
- * marked with aria-current, a top indicator and a heavier icon. Desktop keeps
- * the left rail, so the bar only lives under lg.
+ * marked with aria-current, a full-width top edge and a heavier icon. Same
+ * destinations and labels as the desktop rail, so the two never disagree.
  */
 const TABS = [
   { href: "/community", label: "Community", icon: Users },
@@ -38,16 +38,10 @@ export default function MobileTabBar() {
               <Link
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex min-h-[3.4rem] flex-1 flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-2 text-[10px] font-bold tracking-tight transition-transform active:scale-[0.93] ${
-                  active ? "text-herb" : "text-mute"
+                className={`flex min-h-[3.4rem] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 px-1 pt-1.5 pb-1.5 text-[10px] font-bold tracking-tight transition-transform active:scale-[0.93] ${
+                  active ? "border-herb text-herb" : "border-transparent text-mute"
                 }`}
               >
-                <span
-                  aria-hidden="true"
-                  className={`absolute inset-x-6 top-0 h-0.5 rounded-full bg-herb transition-opacity ${
-                    active ? "opacity-100" : "opacity-0"
-                  }`}
-                />
                 <Icon
                   className="size-[26px]"
                   strokeWidth={active ? 2.5 : 1.9}

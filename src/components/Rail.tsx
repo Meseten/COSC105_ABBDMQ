@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell,
   ChefHat,
   ClipboardList,
-  Heart,
   MessagesSquare,
   NotebookPen,
   PackageOpen,
@@ -17,6 +15,11 @@ import {
   Users,
 } from "lucide-react";
 
+/**
+ * Desktop sections. Everything here is a destination the phone reaches through
+ * the tab bar or the profile rows; notifications live in the app bar on both
+ * sizes, so they are not repeated here.
+ */
 const GROUPS: {
   heading: string;
   items: { href: string; label: string; Icon: typeof ChefHat }[];
@@ -32,17 +35,13 @@ const GROUPS: {
   },
   {
     heading: "Recipes",
-    items: [
-      { href: "/recipes", label: "My Recipes", Icon: ClipboardList },
-      { href: "/recipes?favorites=1", label: "Favorites", Icon: Heart },
-    ],
+    items: [{ href: "/recipes", label: "My Recipes", Icon: ClipboardList }],
   },
   {
     heading: "Together",
     items: [
       { href: "/community", label: "Community", Icon: Users },
       { href: "/search", label: "Search", Icon: Search },
-      { href: "/notifications", label: "Notifications", Icon: Bell },
       { href: "/assistant", label: "Chef Pan", Icon: MessagesSquare },
     ],
   },
@@ -61,7 +60,7 @@ export default function Rail() {
   return (
     <nav
       aria-label="Sections"
-      className="fixed top-[73px] bottom-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto border-r border-line bg-paper px-3 py-5 lg:flex"
+      className="fixed top-16 bottom-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto border-r border-line bg-paper px-3 py-5 lg:flex"
     >
       {GROUPS.map((group) => (
         <div key={group.heading} className="mb-4">
@@ -70,10 +69,10 @@ export default function Rail() {
           </p>
           <ul className="flex flex-col gap-0.5">
             {group.items.map(({ href, label, Icon }) => {
-              const base = href.split("?")[0];
-              const active = href === "/" ? pathname === "/" : base === pathname;
+              const active =
+                href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
-                <li key={label}>
+                <li key={href}>
                   <Link
                     href={href}
                     aria-current={active ? "page" : undefined}
@@ -92,9 +91,7 @@ export default function Rail() {
           </ul>
         </div>
       ))}
-      <div className="mt-auto px-3 text-xs text-mute">
-        Cooked with what you have.
-      </div>
+      <div className="mt-auto px-3 text-xs text-mute">Cooked with what you have.</div>
     </nav>
   );
 }

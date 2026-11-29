@@ -181,15 +181,15 @@ export default function RecipeDetailPage() {
         <Masthead />
         <main id="pp-main" className="mx-auto max-w-2xl px-5 py-12 sm:px-8">
           <BackButton fallbackHref="/recipes" label="Back to My recipes" />
-          <div className="index-card mt-4 p-6">
-            <h1 className="font-display text-2xl font-semibold">Not on this bookshelf</h1>
-            <p className="mt-2 text-sm text-mute">
+          <div className="mt-4 border-t border-line pt-6">
+            <h1 className="font-display text-xl font-semibold">Not on this bookshelf</h1>
+            <p className="mt-1 text-sm text-mute">
               That recipe either doesn&apos;t exist, was removed, or belongs to someone
               else&apos;s cookbook. Yours are under My recipes.
             </p>
             <Link
               href="/recipes"
-              className="mt-4 inline-block rounded-sm bg-herb px-5 py-3 text-sm font-bold text-paper"
+              className="mt-4 inline-flex min-h-11 items-center rounded-full bg-herb px-5 text-sm font-bold text-paper active:opacity-70"
             >
               <ArrowLeft className="mr-1 inline size-4" aria-hidden="true" />
               Back to My recipes
@@ -211,8 +211,10 @@ export default function RecipeDetailPage() {
 
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-3xl font-semibold">{recipe.title}</h1>
-            <p className="mt-1 inline-flex items-center gap-1 text-sm text-mute">
+            <h1 className="font-display text-[2rem] leading-tight font-semibold">
+              {recipe.title}
+            </h1>
+            <p className="mt-0.5 inline-flex items-center gap-1 text-sm text-mute">
               <Clock3 className="size-4" aria-hidden="true" />
               {recipe.minutes} mins to cook
             </p>
@@ -257,13 +259,13 @@ export default function RecipeDetailPage() {
           </div>
         </header>
 
-        <section className="mt-6 grid gap-4 sm:grid-cols-2">
-          <div className="index-card p-5">
-            <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
-              <Carrot className="size-5 text-herb" aria-hidden="true" />
+        <section className="mt-6 flex flex-col">
+          <div className="border-t border-line py-4">
+            <h2 className="flex items-center gap-2 text-base font-bold">
+              <Carrot className="size-4 text-herb" aria-hidden="true" />
               Ingredients
             </h2>
-            <ul className="mt-3 space-y-1.5 text-sm">
+            <ul className="mt-2 space-y-1.5 text-sm">
               {recipe.ingredients.length === 0 && (
                 <li className="text-mute">The page left these blank.</li>
               )}
@@ -278,7 +280,7 @@ export default function RecipeDetailPage() {
             </ul>
           </div>
 
-          <div className="flex flex-col gap-2 p-5">
+          <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4">
             <button
               type="button"
               onClick={() => {
@@ -286,7 +288,7 @@ export default function RecipeDetailPage() {
                 toast.success("Pantry packed. Writing your plan on the home page.");
                 router.push("/");
               }}
-              className="min-h-11 rounded-sm bg-brake px-5 py-3 text-sm font-bold text-on-brake transition-opacity hover:opacity-90"
+              className="min-h-11 rounded-full bg-brake px-5 py-3 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 active:opacity-70"
             >
               Use this pantry for a plan
             </button>
@@ -294,7 +296,7 @@ export default function RecipeDetailPage() {
               href={`/assistant?about=${encodeURIComponent(
                 `What am I missing to make ${recipe.title}?`,
               )}`}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-sm border border-line bg-card px-5 py-3 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-paper-deep px-5 py-3 text-sm font-bold transition-colors active:opacity-70 hover:text-herb"
             >
               <MessageCircle className="size-4" aria-hidden="true" />
               Ask Chef Pan about it
@@ -305,8 +307,8 @@ export default function RecipeDetailPage() {
         {built.length > 0 && (
           <section className="mt-6">
             <header className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
-                <ChefHat className="size-5 text-herb" aria-hidden="true" />
+              <h2 className="flex items-center gap-2 text-base font-bold">
+                <ChefHat className="size-4 text-herb" aria-hidden="true" />
                 Cook it
               </h2>
               <button
@@ -315,7 +317,7 @@ export default function RecipeDetailPage() {
                   setDone([]);
                   writeDoneSteps(recipe.id, []);
                 }}
-                className="min-h-9 rounded-sm px-3 py-1 text-sm font-bold text-mute transition-colors hover:text-ink"
+                className="min-h-9 rounded-full bg-paper-deep px-3 py-1 text-sm font-bold text-mute transition-colors active:opacity-70 hover:text-ink"
               >
                 Start fresh
               </button>
@@ -334,7 +336,7 @@ export default function RecipeDetailPage() {
               />
             </div>
 
-            <ul className="index-card mt-4 divide-y divide-line">
+            <ul className="mt-2 divide-y divide-line border-y border-line">
               {built.map((step, index) => {
                 const ok = done.includes(index);
                 return (
@@ -344,7 +346,7 @@ export default function RecipeDetailPage() {
                       aria-pressed={ok}
                       onClick={() => toggleStep(index)}
                       className={`flex min-h-12 w-full items-start gap-3 px-3 py-3 text-left transition-colors ${
-                        ok ? "text-mute" : "hover:bg-paper-deep"
+                        ok ? "text-mute" : "hover:bg-paper-deep active:bg-paper-deep"
                       }`}
                     >
                       <span

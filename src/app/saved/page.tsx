@@ -63,9 +63,9 @@ function ToTryShelf() {
       <p className="mt-1 text-xs text-mute">
         Other cooks you saved while browsing the community board.
       </p>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+      <ul className="mt-1 divide-y divide-line border-t border-line">
         {rows.map((b) => (
-          <li key={b.id} className="index-card flex items-center justify-between gap-2 p-3">
+          <li key={b.id} className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
               <Link
                 href={`/community/${b.id}`}
@@ -90,7 +90,7 @@ function ToTryShelf() {
                   /* shelf just keeps it this time */
                 }
               }}
-              className="min-h-10 shrink-0 rounded-sm border border-line px-3 text-xs font-bold text-mute transition-colors hover:border-brake hover:text-brake"
+              className="min-h-8 shrink-0 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-brake"
             >
               Drop
             </button>
@@ -201,10 +201,10 @@ export default function SavedPage() {
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto max-w-5xl px-5 sm:px-8">
-        <section className="py-8">
-          <h1 className="font-display text-3xl font-semibold">Your kitchen</h1>
-          <p className="mt-1 text-sm text-mute">
+      <main id="pp-main" className="mx-auto max-w-2xl px-5 sm:px-8">
+        <section className="pt-6 pb-4">
+          <h1 className="font-display text-[2rem] leading-tight font-semibold">Your kitchen</h1>
+          <p className="mt-0.5 text-sm text-mute">
             Every plan is a note pinned to the board, sorted the way a real line
             runs: tonight&apos;s work floats, the rest stacks below.{" "}
             {signedIn
@@ -216,17 +216,17 @@ export default function SavedPage() {
           </p>
           {stats.count > 0 && (
             <div className="mt-4 flex flex-wrap gap-2 text-sm">
-              <span className="rounded bg-paper-deep px-3 py-1.5 font-bold">
+              <span className="rounded-full bg-paper-deep px-3 py-1.5 text-xs font-bold">
                 {stats.count} {stats.count === 1 ? "plan" : "plans"} on the board
               </span>
-              <span className="rounded bg-paper-deep px-3 py-1.5 font-bold">
+              <span className="rounded-full bg-paper-deep px-3 py-1.5 text-xs font-bold">
                 {stats.days} {stats.days === 1 ? "day" : "days"} of meals drafted
               </span>
-              <span className="rounded bg-paper-deep px-3 py-1.5 font-bold text-sun-deep">
+              <span className="rounded-full bg-paper-deep px-3 py-1.5 text-xs font-bold text-sun-deep">
                 ~{pesos(stats.total)} planned all-time
               </span>
               {stats.pinned > 0 && (
-                <span className="rounded bg-paper-deep px-3 py-1.5 font-bold text-herb">
+                <span className="rounded-full bg-paper-deep px-3 py-1.5 text-xs font-bold text-herb">
                   {stats.pinned} pinned
                 </span>
               )}
@@ -252,15 +252,15 @@ export default function SavedPage() {
             <span className="simmer">Prepping the kitchen...</span>
           </p>
         ) : plans.length === 0 ? (
-          <div className="index-card max-w-xl p-6">
-            <p className="font-display text-xl font-semibold">The kitchen is empty</p>
-            <p className="mt-2 text-sm text-mute">
+          <div className="max-w-xl border-t border-line py-8">
+            <p className="text-base font-bold">The kitchen is empty</p>
+            <p className="mt-1 text-sm text-mute">
               Make a plan on the home page and hit “Save to my board”. Each note keeps
               its shopping list, budget fit and the pantry you gave it.
             </p>
             <Link
               href="/"
-              className="mt-4 inline-block rounded-sm bg-brake px-5 py-3 text-sm font-bold text-on-brake transition-opacity hover:opacity-90"
+              className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brake px-5 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 active:opacity-70"
             >
               Write my first plan
             </Link>
@@ -270,95 +270,96 @@ export default function SavedPage() {
             Nothing on the board matches “{query}”.
           </p>
         ) : (
-          <div className="shelf-wood rounded-md p-4 pt-5">
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <ul className="divide-y divide-line border-t border-line">
               {filtered.map((saved) => (
                 <li
                   key={saved.id}
-                  className={`animate-rise index-card flex flex-col p-4 transition-transform hover:-translate-y-0.5 ${
-                    saved.pinned ? "border-sun bg-sun/10" : ""
+                  className={`animate-rise flex items-start gap-3 py-3 ${
+                    saved.pinned ? "bg-sun/5" : ""
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-mute">{fmtDate(saved.createdAt)}</p>
-                    <button
-                      type="button"
-                      aria-pressed={Boolean(saved.pinned)}
-                      aria-label={saved.pinned ? `Unpin ${saved.title}` : `Pin ${saved.title}`}
-                      title={saved.pinned ? "Unpin" : "Pin to top"}
-                      onClick={() => void togglePin(saved)}
-                      className={`flex size-8 items-center justify-center rounded-full transition-colors ${
-                        saved.pinned ? "bg-sun text-ink" : "bg-paper-deep text-mute hover:text-ink"
-                      }`}
-                    >
-                      <Pin
-                        className={`size-4 ${saved.pinned ? "" : "-rotate-45 opacity-70"}`}
-                        aria-hidden="true"
-                        {...(saved.pinned ? { fill: "currentColor" } : {})}
-                      />
-                    </button>
-                  </div>
-                  <h2 className="mt-1 font-display text-lg font-semibold">
-                    {saved.title}
-                    {saved.pinned && (
-                      <span className="ml-2 align-middle text-[10px] font-bold tracking-wide text-sun-deep uppercase">
-                        pinned
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="truncate font-display text-base leading-snug font-semibold">
+                        {saved.title}
+                      </h2>
+                      {saved.pinned && (
+                        <span className="shrink-0 text-[10px] font-bold tracking-wide text-sun-deep uppercase">
+                          pinned
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-mute">
+                      {fmtDate(saved.createdAt)} · {saved.plan.mealPlan.length}{" "}
+                      {saved.plan.mealPlan.length === 1 ? "day" : "days"} ·{" "}
+                      {saved.plan.shoppingList.length} items ·{" "}
+                      <span className="font-bold text-sun-deep">
+                        ~{pesos(saved.plan.financialSummary.totalEstimatedCost)}
                       </span>
-                    )}
-                  </h2>
-                  <p className="mt-1 text-sm text-mute">
-                    {saved.plan.mealPlan.length}{" "}
-                    {saved.plan.mealPlan.length === 1 ? "day" : "days"} ·{" "}
-                    {saved.plan.shoppingList.length} items on the list
-                  </p>
-                  <p className="mt-1 text-sm font-bold text-sun-deep">
-                    ~{pesos(saved.plan.financialSummary.totalEstimatedCost)}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setOpenId(saved.id)}
-                      className="min-h-10 rounded-sm border border-line bg-card px-3 py-2 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
-                    >
-                      Open
-                    </button>
-                    {signedIn && (
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(saved.id)}
+                        className="min-h-8 rounded-full bg-paper-deep px-3 text-xs font-bold transition-colors active:opacity-70 hover:text-herb"
+                      >
+                        Open
+                      </button>
+                      {signedIn && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSharing(saved.id);
+                            setShareTitle(saved.title);
+                          }}
+                          className="min-h-8 rounded-full px-3 text-xs font-bold text-herb transition-colors active:bg-paper-deep"
+                        >
+                          Share
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
-                          setSharing(saved.id);
-                          setShareTitle(saved.title);
+                          downloadText(
+                            `${saved.title.replace(/[^\w-]+/g, "-")}.txt`,
+                            planToText(saved),
+                          );
+                          toast.success("Saved the note as a text file.");
                         }}
-                        className="min-h-10 rounded-sm px-3 py-2 text-sm font-bold text-herb transition-colors hover:bg-paper-deep"
+                        className="min-h-8 rounded-full px-3 text-xs font-bold text-mute transition-colors active:bg-paper-deep hover:text-ink"
                       >
-                        Share
+                        Export
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        downloadText(
-                          `${saved.title.replace(/[^\w-]+/g, "-")}.txt`,
-                          planToText(saved),
-                        );
-                        toast.success("Saved the note as a text file.");
-                      }}
-                      className="min-h-10 rounded-sm px-3 py-2 text-sm font-bold text-mute transition-colors hover:text-ink"
-                    >
-                      Export
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await deletePlan(saved.id);
-                        toast.success("Torn off the board.");
-                        refresh();
-                      }}
-                      className="min-h-10 rounded-sm px-3 py-2 text-sm font-bold text-brake transition-colors hover:bg-paper-deep"
-                    >
-                      Delete
-                    </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await deletePlan(saved.id);
+                          toast.success("Torn off the board.");
+                          refresh();
+                        }}
+                        className="min-h-8 rounded-full px-3 text-xs font-bold text-brake transition-colors active:bg-paper-deep"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(saved.pinned)}
+                    aria-label={saved.pinned ? `Unpin ${saved.title}` : `Pin ${saved.title}`}
+                    title={saved.pinned ? "Unpin" : "Pin to top"}
+                    onClick={() => void togglePin(saved)}
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-colors active:opacity-70 ${
+                      saved.pinned ? "bg-sun text-ink" : "text-mute hover:text-ink"
+                    }`}
+                  >
+                    <Pin
+                      className={`size-4 ${saved.pinned ? "" : "-rotate-45 opacity-70"}`}
+                      aria-hidden="true"
+                      {...(saved.pinned ? { fill: "currentColor" } : {})}
+                    />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -381,7 +382,7 @@ export default function SavedPage() {
           <div className="mx-auto my-6 max-w-3xl px-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div
-                className="flex overflow-hidden rounded-sm border border-line bg-card"
+                className="flex overflow-hidden rounded-full bg-paper-deep"
                 role="group"
                 aria-label="Plan layout"
               >
@@ -407,7 +408,7 @@ export default function SavedPage() {
               <button
                 type="button"
                 onClick={() => setOpenId(null)}
-                className="rounded bg-card px-4 py-2 text-sm font-bold shadow"
+                className="min-h-9 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
               >
                 Close
               </button>
@@ -427,7 +428,7 @@ export default function SavedPage() {
             if (e.target === e.currentTarget) setSharing(null);
           }}
         >
-          <div className="index-card animate-pop w-full max-w-sm p-5">
+          <div className="animate-pop w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-xl">
             <h2 className="font-display text-xl font-semibold">Post to the community board</h2>
             <label className="mt-3 block text-sm font-bold" htmlFor="share-title">
               Title it
@@ -444,7 +445,7 @@ export default function SavedPage() {
             <fieldset className="mt-4">
               <legend className="text-sm font-bold">Who sees this post</legend>
               <div className="mt-2 flex gap-2">
-                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-sm border px-3 text-sm font-bold has-[:checked]:border-herb has-[:checked]:bg-paper-deep">
+                <label className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-paper-deep px-3 text-sm font-bold transition-colors has-[:checked]:bg-herb has-[:checked]:text-paper">
                   <input
                     type="radio"
                     name="share-visibility"
@@ -455,7 +456,7 @@ export default function SavedPage() {
                   />
                   Everyone
                 </label>
-                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-sm border px-3 text-sm font-bold has-[:checked]:border-herb has-[:checked]:bg-paper-deep">
+                <label className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-paper-deep px-3 text-sm font-bold transition-colors has-[:checked]:bg-herb has-[:checked]:text-paper">
                   <input
                     type="radio"
                     name="share-visibility"
@@ -480,7 +481,7 @@ export default function SavedPage() {
                 id="share-photo"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif"
-                className="mt-1 h-11 w-full border border-line bg-card px-3 py-2 text-sm file:mr-3 file:rounded-sm file:border-0 file:bg-paper-deep file:px-2 file:py-1 file:text-sm file:font-bold"
+                className="mt-1 h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-paper-deep file:px-3 file:py-1 file:text-sm file:font-bold"
                 onChange={(e) => {
                   const file = e.target.files?.[0] ?? null;
                   if (!file) {
@@ -504,7 +505,7 @@ export default function SavedPage() {
                 <img
                   src={sharePreview}
                   alt="Photo you picked for this post"
-                  className="mt-2 max-h-40 w-full rounded-sm object-cover"
+                  className="mt-2 max-h-40 w-full rounded-xl object-cover"
                 />
               )}
             </div>
@@ -549,7 +550,7 @@ export default function SavedPage() {
                   else
                     toast.error("Give the post a title of at least 3 characters first.");
                 }}
-                className="min-h-11 flex-1 rounded-sm bg-brake px-4 py-2 text-sm font-bold text-on-brake"
+                className="min-h-11 flex-1 rounded-full bg-brake px-4 py-2 text-sm font-bold text-on-brake active:opacity-70"
               >
                 Post it
               </button>
@@ -560,7 +561,7 @@ export default function SavedPage() {
                   setShareTags([]);
                   resetSharePhoto();
                 }}
-                className="min-h-11 rounded-sm border border-line px-4 py-2 text-sm font-bold"
+                className="min-h-11 rounded-full bg-paper-deep px-4 py-2 text-sm font-bold active:opacity-70"
               >
                 Cancel
               </button>

@@ -18,8 +18,8 @@ export default function HomeFeed() {
     let alive = true;
     void getSignedInUserId().then((uid) => {
       if (!alive || !uid) return;
-      void loadPublicPlans(uid).then((r) => {
-        if (alive) setList(r.slice(0, 3));
+      void loadPublicPlans(uid).then((page) => {
+        if (alive) setList(page.rows.slice(0, 3));
       });
     });
     return () => {

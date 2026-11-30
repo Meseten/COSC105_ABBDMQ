@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSaveData } from "@/lib/use-save-data";
 import {
   ChefHat,
   ClipboardList,
@@ -56,6 +57,7 @@ const GROUPS: {
 
 export default function Rail() {
   const pathname = usePathname();
+  const saveData = useSaveData();
 
   return (
     <nav
@@ -75,6 +77,7 @@ export default function Rail() {
                 <li key={href}>
                   <Link
                     href={href}
+                    prefetch={!saveData}
                     aria-current={active ? "page" : undefined}
                     className={`flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-bold transition-colors ${
                       active

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import {
   loadInbox,
   markAllRead,
+  subscribeToNotifications,
   unreadCount,
   type NotificationRow,
 } from "@/lib/notifications";
@@ -14,6 +15,8 @@ import { getSignedInUserId } from "@/lib/plans";
 
 const KIND_COPY: Record<NotificationRow["kind"], string> = {
   follow: "followed you",
+  follow_request: "asked to follow your kitchen",
+  follow_accept: "accepted your follow request",
   like: "tasted your board",
   comment: "left a chika on your board",
   save: "saved your board",
@@ -32,12 +35,19 @@ export default function NotificationBell() {
     const sb = db();
     if (!userId || !sb) return;
     setUnread(await unreadCount(userId));
-    setItems(await loadInbox(userId));
+    setItems((await loadInbox(userId)).rows);
   }, [userId]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeToNotifications(userId, () => {
+      void refresh();
+    });
+  }, [userId, refresh]);
 
   return (
     <details
@@ -47,7 +57,7 @@ export default function NotificationBell() {
       }}
     >
       <summary
-        className="relative flex min-h-11 cursor-pointer list-none items-center justify-center rounded-sm border border-line px-2.5 transition-colors hover:border-herb hover:text-herb [&::-webkit-details-marker]:hidden"
+        className="relative flex size-10 cursor-pointer list-none items-center justify-center rounded-full text-mute transition-colors hover:text-herb active:bg-paper-deep [&::-webkit-details-marker]:hidden"
         aria-label="Notifications"
       >
         <Bell className="size-4 text-mute transition-colors group-hover:text-herb" aria-hidden="true" />
@@ -102,7 +112,9 @@ export default function NotificationBell() {
                     aria-hidden="true"
                     className={`mt-0.5 shrink-0 ${n.is_read ? "text-mute" : "text-sun-deep"}`}
                   >
-                    {n.kind === "follow" && <UserRoundPlus className="size-4" />}
+                    {(n.kind === "follow" ||
+                      n.kind === "follow_request" ||
+                      n.kind === "follow_accept") && <UserRoundPlus className="size-4" />}
                     {n.kind === "like" && <Heart className="size-4" />}
                     {n.kind === "comment" && <MessageCircle className="size-4" />}
                     {n.kind === "save" && <Bookmark className="size-4" />}

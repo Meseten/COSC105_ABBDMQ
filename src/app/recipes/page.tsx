@@ -14,12 +14,15 @@ import {
   Egg,
   Leaf,
   PartyPopper,
+  Link2,
 } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { db } from "@/lib/db";
 import { useSession } from "@/lib/auth";
 import { getSignedInUserId } from "@/lib/plans";
+import { authHeaders } from "@/lib/api";
+import { removePhoto } from "@/lib/photos";
 
 interface Recipe {
   id: string;
@@ -29,6 +32,7 @@ interface Recipe {
   ingredients: string[];
   steps: string;
   favorite: boolean;
+  photo_url: string | null;
   created_at: string;
 }
 
@@ -75,6 +79,11 @@ export default function RecipesPage() {
   const [ingredients, setIngredients] = useState("");
   const [steps, setSteps] = useState("");
   const [busy, setBusy] = useState(false);
+  // import from pasted text
+  const [showImport, setShowImport] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [importText, setImportText] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
 
   const load = useCallback(async () => {
     const userId = await getSignedInUserId();
@@ -85,7 +94,7 @@ export default function RecipesPage() {
     }
     const { data, error } = await sb
       .from("personal_recipes")
-      .select("id, title, minutes, category, ingredients, steps, favorite, created_at")
+      .select("id, title, minutes, category, ingredients, steps, favorite, photo_url, created_at")
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(200);
@@ -103,7 +112,18 @@ export default function RecipesPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setOnlyFavorites(new URLSearchParams(window.location.search).get("favorites") === "1");
+    const params = new URLSearchParams(window.location.search);
+    setOnlyFavorites(params.get("favorites") === "1");
+    // Android/Chrome share sheet lands here with title, text and url.
+    const sharedText = params.get("text") ?? "";
+    const sharedUrl = params.get("url") ?? "";
+    const sharedTitle = params.get("title") ?? "";
+    if (sharedText || sharedUrl || sharedTitle) {
+      setShowImport(true);
+      setShowForm(false);
+      setImportUrl(sharedUrl);
+      setImportText(sharedText || sharedTitle);
+    }
   }, []);
 
   const add = async () => {
@@ -116,12 +136,16 @@ export default function RecipesPage() {
     try {
       const sb = db();
       if (!sb) throw new Error("Storage not configured.");
+      if (!session?.user || session.user.is_anonymous) {
+        throw new Error("Sign in to save a recipe.");
+      }
       const list = ingredients
         .split(/[,\n]/)
         .map((s) => s.trim())
         .filter(Boolean)
         .slice(0, 25);
       const { error } = await sb.from("personal_recipes").insert({
+        user_id: session.user.id,
         title: t,
         minutes: Math.min(600, Math.max(1, Number(minutes) || 30)),
         category,
@@ -140,6 +164,51 @@ export default function RecipesPage() {
       toast.error(err instanceof Error ? err.message : "Could not save the recipe.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const importRecipe = async () => {
+    if (!importText.trim()) {
+      toast.error("Paste the recipe text first (the link is optional).");
+      return;
+    }
+    setImportBusy(true);
+    try {
+      const res = await fetch("/api/recipes/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ text: importText, url: importUrl }),
+      });
+      const body = (await res.json()) as {
+        recipe?: { title: string; minutes: number; ingredients: string[]; steps: string[] };
+        message?: string;
+      };
+      if (!res.ok || !body.recipe) {
+        throw new Error(body.message ?? "Could not read that recipe.");
+      }
+      const sb = db();
+      if (!sb) throw new Error("Storage not configured.");
+      if (!session?.user || session.user.is_anonymous) {
+        throw new Error("Sign in to save a recipe.");
+      }
+      const { error } = await sb.from("personal_recipes").insert({
+        user_id: session.user.id,
+        title: body.recipe.title,
+        minutes: body.recipe.minutes,
+        category: "any",
+        ingredients: body.recipe.ingredients,
+        steps: body.recipe.steps.join("\n"),
+      });
+      if (error) throw error;
+      toast.success("Recipe imported into your cookbook.");
+      setShowImport(false);
+      setImportText("");
+      setImportUrl("");
+      await load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not import the recipe.");
+    } finally {
+      setImportBusy(false);
     }
   };
 
@@ -163,7 +232,13 @@ export default function RecipesPage() {
     setRecipes((cur) => (cur ?? []).filter((x) => x.id !== r.id));
     const sb = db();
     if (!sb) return;
-    await sb.from("personal_recipes").delete().eq("id", r.id);
+    const { error } = await sb.from("personal_recipes").delete().eq("id", r.id);
+    if (error) {
+      toast.error("Could not remove the recipe.");
+      void load();
+      return;
+    }
+    if (r.photo_url) await removePhoto(r.photo_url);
     toast.success("Recipe removed.");
   };
 
@@ -193,14 +268,30 @@ export default function RecipesPage() {
             </p>
           </div>
           {signedIn && (
-            <button
-              type="button"
-              onClick={() => setShowForm((v) => !v)}
-              className="mt-4 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 sm:mt-0"
-            >
-              <Plus className="size-4" aria-hidden="true" />
-              {showForm ? "Close the form" : "Add new recipe"}
-            </button>
+            <div className="mt-4 flex shrink-0 flex-wrap gap-2 sm:mt-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowImport((v) => !v);
+                  setShowForm(false);
+                }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-paper-deep px-5 text-sm font-bold text-ink-soft transition-colors hover:text-herb active:opacity-70"
+              >
+                <Link2 className="size-4" aria-hidden="true" />
+                {showImport ? "Close import" : "Import a recipe"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowForm((v) => !v);
+                  setShowImport(false);
+                }}
+                className="inline-flex min-h-11 items-center gap-2 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                {showForm ? "Close the form" : "Add new recipe"}
+              </button>
+            </div>
           )}
         </section>
 
@@ -292,6 +383,54 @@ export default function RecipesPage() {
                   className="min-h-11 self-start rounded-full bg-brake px-5 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
                 >
                   {busy ? "Saving..." : "Save recipe"}
+                </button>
+              </form>
+            )}
+
+            {showImport && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void importRecipe();
+                }}
+                className="mb-6 flex flex-col gap-3 border-y border-line py-5"
+              >
+                <div>
+                  <h2 className="font-display text-lg font-semibold">Import a recipe</h2>
+                  <p className="mt-0.5 text-sm text-mute">
+                    Paste the recipe text from a page or a message. coci reads the
+                    ingredients and steps, then files it in your cookbook. Links are kept
+                    as a note; the page itself is never fetched.
+                  </p>
+                </div>
+                <label className="flex flex-col gap-1 text-sm font-bold">
+                  Recipe link (optional)
+                  <input
+                    type="url"
+                    value={importUrl}
+                    maxLength={2000}
+                    onChange={(e) => setImportUrl(e.target.value)}
+                    placeholder="https://example.com/lola-tinola"
+                    className="h-11 px-3 text-base font-normal"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-sm font-bold">
+                  Recipe text
+                  <textarea
+                    value={importText}
+                    maxLength={12000}
+                    onChange={(e) => setImportText(e.target.value)}
+                    rows={6}
+                    placeholder={"Paste ingredients and steps here.\n\n2 cups rice\n1 tbsp garlic..."}
+                    className="px-3 py-2 text-base font-normal"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={importBusy}
+                  className="min-h-11 self-start rounded-full bg-brake px-5 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
+                >
+                  {importBusy ? "Reading the recipe..." : "Read and save it"}
                 </button>
               </form>
             )}

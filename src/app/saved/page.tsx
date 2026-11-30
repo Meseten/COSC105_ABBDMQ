@@ -6,9 +6,12 @@ import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PlanView from "@/components/PlanView";
+import CookMode from "@/components/CookMode";
+import GroceryTrips from "@/components/GroceryTrips";
 import WeekGrid from "@/components/WeekGrid";
 import { deletePlan, loadPlans, planToText, setPinned } from "@/lib/plans";
-import { Pin } from "lucide-react";
+import { haptic } from "@/lib/haptics";
+import { Pin, Printer } from "lucide-react";
 import { sharePlan } from "@/lib/community";
 import { useSession } from "@/lib/auth";
 import { getSignedInUserId } from "@/lib/plans";
@@ -17,6 +20,7 @@ import { photoProblem, uploadPhoto } from "@/lib/photos";
 import { BOARD_TAGS, TAG_LIMIT } from "@/lib/tags";
 import type { PublicPlan } from "@/lib/community";
 import { pesos, type SavedPlan } from "@/lib/types";
+import { showUndo } from "@/lib/undo";
 
 function fmtDate(iso: string): string {
   try {
@@ -42,20 +46,42 @@ function downloadText(name: string, text: string): void {
 /** Boards by other cooks I bookmarked to try some week. */
 function ToTryShelf() {
   const [rows, setRows] = useState<PublicPlan[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     let alive = true;
     void getSignedInUserId().then(async (uid: string | null) => {
-      if (uid && alive) setRows(await loadSavedBoards(uid));
-      else if (alive) setRows([]);
+      if (uid && alive) {
+        const page = await loadSavedBoards(uid);
+        setRows(page.rows);
+        setNextCursor(page.nextCursor);
+      } else if (alive) {
+        setRows([]);
+      }
     });
     return () => {
       alive = false;
     };
   }, []);
 
+  const loadMore = async () => {
+    const uid = await getSignedInUserId();
+    if (!uid || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await loadSavedBoards(uid, nextCursor);
+      setRows((cur) => [...(cur ?? []), ...page.rows]);
+      setNextCursor(page.nextCursor);
+    } catch {
+      toast.error("Could not load more saved boards.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   if (rows === null) return null;
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !nextCursor) return null;
 
   return (
     <section className="mt-8" aria-label="Boards to try">
@@ -97,6 +123,16 @@ function ToTryShelf() {
           </li>
         ))}
       </ul>
+      {nextCursor && (
+        <button
+          type="button"
+          onClick={() => void loadMore()}
+          disabled={loadingMore}
+          className="mt-2 min-h-9 rounded-sm border border-line px-3 text-xs font-bold text-mute transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+        >
+          {loadingMore ? "Loading..." : "Load more saved boards"}
+        </button>
+      )}
     </section>
   );
 }
@@ -114,6 +150,7 @@ export default function SavedPage() {
   const [shareTags, setShareTags] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"days" | "week">("days");
+  const [cookOpen, setCookOpen] = useState(false);
 
   useEffect(() => {
     if (session === undefined) return;
@@ -126,11 +163,6 @@ export default function SavedPage() {
       alive = false;
     };
   }, [session]);
-
-  const refresh = () => {
-    setPlans(null);
-    void loadPlans().then(setPlans);
-  };
 
   const resetSharePhoto = () => {
     if (sharePreview) URL.revokeObjectURL(sharePreview);
@@ -179,8 +211,14 @@ export default function SavedPage() {
           )
         : cur,
     );
-    await setPinned(saved.id, next);
-    toast.success(next ? "Pinned to the top of the board." : "Unpinned.");
+    const status = await setPinned(saved.id, next);
+    toast.success(
+      status === "queued"
+        ? "Pinned here. The account will catch up when online."
+        : next
+          ? "Pinned to the top of the board."
+          : "Unpinned.",
+    );
   };
 
   const open = plans?.find((p) => p.id === openId) ?? null;
@@ -201,7 +239,10 @@ export default function SavedPage() {
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto max-w-2xl px-5 sm:px-8">
+      <main
+        id="pp-main"
+        className={`mx-auto max-w-2xl px-5 sm:px-8 ${open ? "print-hide" : ""}`}
+      >
         <section className="pt-6 pb-4">
           <h1 className="font-display text-[2rem] leading-tight font-semibold">Your kitchen</h1>
           <p className="mt-0.5 text-sm text-mute">
@@ -233,6 +274,8 @@ export default function SavedPage() {
             </div>
           )}
         </section>
+
+        {signedIn && <GroceryTrips plannedTotal={stats.total} />}
 
         {plans !== null && plans.length > 1 && (
           <label className="mb-4 flex flex-col gap-1 text-sm font-bold">
@@ -333,10 +376,27 @@ export default function SavedPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await deletePlan(saved.id);
-                          toast.success("Torn off the board.");
-                          refresh();
+                        onClick={() => {
+                          haptic();
+                          const index = (plans ?? []).findIndex((p) => p.id === saved.id);
+                          setPlans((cur) => cur?.filter((p) => p.id !== saved.id) ?? null);
+                          showUndo(
+                            `${saved.title} removed.`,
+                            () =>
+                              setPlans((cur) => {
+                                const list = cur ?? [];
+                                const at = Math.max(0, Math.min(index, list.length));
+                                return [...list.slice(0, at), saved, ...list.slice(at)];
+                              }),
+                            async () => {
+                              const status = await deletePlan(saved.id);
+                              if (status === "queued") {
+                                toast("Removed here. The account will catch up when online.");
+                              } else {
+                                toast.success("Torn off the board.");
+                              }
+                            },
+                          );
                         }}
                         className="min-h-8 rounded-full px-3 text-xs font-bold text-brake transition-colors active:bg-paper-deep"
                       >
@@ -374,13 +434,13 @@ export default function SavedPage() {
           role="dialog"
           aria-modal="true"
           aria-label={open.title}
-          className="fixed inset-0 z-50 overflow-y-auto bg-ink/40 backdrop-blur-sm"
+          className="print-plan fixed inset-0 z-50 overflow-y-auto bg-ink/40 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpenId(null);
           }}
         >
-          <div className="mx-auto my-6 max-w-3xl px-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="print-plan-card mx-auto my-6 max-w-3xl px-4">
+            <div className="print-hide mb-3 flex flex-wrap items-center justify-between gap-2">
               <div
                 className="flex overflow-hidden rounded-full bg-paper-deep"
                 role="group"
@@ -405,17 +465,38 @@ export default function SavedPage() {
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setOpenId(null)}
-                className="min-h-9 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
-              >
-                Close
-              </button>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
+                >
+                  <Printer className="size-4" aria-hidden="true" />
+                  Print
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCookOpen(true)}
+                  className="min-h-9 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+                >
+                  Cook mode
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpenId(null)}
+                  className="min-h-9 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
+                >
+                  Close
+                </button>
+              </div>
             </div>
             {view === "days" ? <PlanView plan={open.plan} /> : <WeekGrid plan={open.plan} />}
           </div>
         </div>
+      )}
+
+      {cookOpen && open && (
+        <CookMode plan={open.plan} onClose={() => setCookOpen(false)} />
       )}
 
       {sharing && (
@@ -480,7 +561,7 @@ export default function SavedPage() {
               <input
                 id="share-photo"
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept="image/jpeg,image/png,image/webp"
                 className="mt-1 h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-paper-deep file:px-3 file:py-1 file:text-sm file:font-bold"
                 onChange={(e) => {
                   const file = e.target.files?.[0] ?? null;

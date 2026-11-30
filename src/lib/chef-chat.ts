@@ -38,7 +38,7 @@ export function useChefChat() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(CHAT_KEY);
+      const raw = sessionStorage.getItem(CHAT_KEY);
       const saved: Turn[] = raw ? JSON.parse(raw) : [];
       setTurns(Array.isArray(saved) && saved.length ? saved : [GREETING]);
     } catch {
@@ -49,7 +49,7 @@ export function useChefChat() {
   useEffect(() => {
     if (turns === null) return;
     try {
-      localStorage.setItem(CHAT_KEY, JSON.stringify(turns.slice(-KEEP)));
+      sessionStorage.setItem(CHAT_KEY, JSON.stringify(turns.slice(-KEEP)));
     } catch {
       // Storage blocked; the chat still lives this visit.
     }
@@ -60,7 +60,7 @@ export function useChefChat() {
   const clear = useCallback(() => {
     setTurns([GREETING]);
     try {
-      localStorage.removeItem(CHAT_KEY);
+      sessionStorage.removeItem(CHAT_KEY);
     } catch {
       // nothing stored anyway
     }
@@ -73,6 +73,8 @@ export function useChefChat() {
       const history = turns ?? [GREETING];
       setTurns([...history, { role: "user", content: text }]);
       setBusy(true);
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 45_000);
       try {
         const res = await fetch("/api/assistant", {
           method: "POST",
@@ -80,6 +82,7 @@ export function useChefChat() {
           body: JSON.stringify({
             messages: [...history, { role: "user", content: text }].slice(-12),
           }),
+          signal: controller.signal,
         });
         const body = await res.json();
         if (!res.ok) {
@@ -93,10 +96,15 @@ export function useChefChat() {
           { role: "assistant", content: body.reply },
         ]);
       } catch {
-        toast.error("Chef Pan is unreachable. Check your connection.");
+        toast.error(
+          controller.signal.aborted
+            ? "Chef Pan took too long. Try a shorter question."
+            : "Chef Pan is unreachable. Check your connection.",
+        );
         setTurns(history);
         return text;
       } finally {
+        window.clearTimeout(timeout);
         setBusy(false);
       }
       return "";

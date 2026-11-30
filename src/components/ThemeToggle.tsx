@@ -1,20 +1,35 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
+
+type Choice = "system" | "light" | "dark";
+
+const NEXT: Record<Choice, Choice> = {
+  light: "dark",
+  dark: "system",
+  system: "light",
+};
+
+const LABEL: Record<Choice, string> = {
+  light: "Switch to dark mode",
+  dark: "Switch to system theme",
+  system: "Switch to light mode",
+};
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = useState<"light" | "dark" | null>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
 
   useEffect(() => {
-    setTheme(
-      document.documentElement.getAttribute("data-theme") === "dark"
-        ? "dark"
-        : "light",
-    );
+    try {
+      const stored = localStorage.getItem("pantrypal.theme");
+      setChoice(stored === "light" || stored === "dark" ? stored : "system");
+    } catch {
+      setChoice("system");
+    }
   }, []);
 
-  if (theme === null) {
+  if (choice === null) {
     // Same footprint as the button, no box, so the bar never shifts.
     return (
       <span aria-hidden="true" className="flex size-10 items-center justify-center">
@@ -23,29 +38,38 @@ export default function ThemeToggle() {
     );
   }
 
-  const toggle = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
+  const cycle = () => {
+    const next = NEXT[choice];
     try {
-      localStorage.setItem("pantrypal.theme", next);
+      if (next === "system") localStorage.removeItem("pantrypal.theme");
+      else localStorage.setItem("pantrypal.theme", next);
     } catch {
       // Private mode may block storage; the attribute still applies this visit.
     }
-    setTheme(next);
+    if (next === "system") {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.setAttribute("data-theme", next);
+    }
+    setChoice(next);
   };
 
-  const dark = theme === "dark";
   return (
     <button
       type="button"
-      onClick={toggle}
-      aria-pressed={dark}
-      aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      title={dark ? "Switch to light mode" : "Switch to dark mode"}
+      onClick={cycle}
+      aria-pressed={choice !== "system"}
+      aria-label={LABEL[choice]}
+      title={LABEL[choice]}
       className="flex size-10 items-center justify-center rounded-full text-mute transition-colors hover:text-sun-deep active:bg-paper-deep"
     >
-      {/* Sun means “tap for light”, moon means “tap for dark”. */}
-      {dark ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
+      {choice === "system" ? (
+        <Monitor className="size-5" aria-hidden="true" />
+      ) : choice === "dark" ? (
+        <Sun className="size-5" aria-hidden="true" />
+      ) : (
+        <Moon className="size-5" aria-hidden="true" />
+      )}
     </button>
   );
 }

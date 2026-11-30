@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 let client: SupabaseClient | null = null;
 let clientTried = false;
+let missingWarned = false;
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -30,15 +31,25 @@ export async function providerEnabled(name: string): Promise<boolean | null> {
 /** Browser Supabase client, or null when the project is not configured. */
 export function db(): SupabaseClient | null {
   if (client) return client;
-  if (clientTried || !url || !anonKey) {
+  if (!url || !anonKey) {
     clientTried = true;
+    if (!missingWarned) {
+      missingWarned = true;
+      console.error(
+        "[coci] Supabase is not configured: NEXT_PUBLIC_SUPABASE_URL and " +
+          "NEXT_PUBLIC_SUPABASE_ANON_KEY are required. Accounts, community and " +
+          "cloud sync are disabled until both are set.",
+      );
+    }
     return null;
   }
+  if (clientTried) return null;
   clientTried = true;
   try {
     client = createClient(url, anonKey);
     return client;
-  } catch {
+  } catch (err) {
+    console.error("[coci] Could not create the Supabase client.", err);
     return null;
   }
 }

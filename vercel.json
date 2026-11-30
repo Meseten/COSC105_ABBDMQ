@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "build": {
+    "env": {
+      "NEXT_PUBLIC_SITE_URL": "https://cocicoci.vercel.app",
+      "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGZWzs8Owt4Ia-FW"
+    }
+  }
+}

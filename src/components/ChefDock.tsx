@@ -14,6 +14,7 @@ import { X } from "lucide-react";
 import { GREETING, QUICK_ASKS, useChefChat } from "@/lib/chef-chat";
 import { useSession } from "@/lib/auth";
 import { CociMascot } from "./CociMascot";
+import { useVisualViewport } from "@/lib/use-visual-viewport";
 
 /**
  * The chat avatar: a close-up of coci's face, reused on /assistant and
@@ -38,6 +39,10 @@ export default function ChefDock() {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fabRef = useRef<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
+  const dragStart = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const { height: viewportHeight, keyboardInset } = useVisualViewport();
 
   // The dedicated page already shows the full chat; nothing to duplicate.
   const onAssistantPage = pathname.startsWith("/assistant");
@@ -57,6 +62,9 @@ export default function ChefDock() {
   }, [open]);
 
   const close = () => {
+    setDragY(0);
+    setDragging(false);
+    dragStart.current = null;
     setOpen(false);
     fabRef.current?.focus(); // closing: hand focus back to the caller
   };
@@ -77,12 +85,43 @@ export default function ChefDock() {
           id="chef-pan-dock"
           role="dialog"
           aria-label="Chef Pan, cooking help chat"
-          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] min-h-[26rem] animate-sheet flex-col overflow-hidden rounded-t-3xl border border-line bg-card shadow-[0_-2px_10px_rgb(0_0_0/12%)] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:max-h-none lg:h-[32rem] lg:w-96 lg:rounded-2xl lg:shadow-[0_4px_16px_rgb(0_0_0/16%)]"
+          className="fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] min-h-[min(26rem,60dvh)] animate-sheet flex-col overflow-hidden rounded-t-3xl border border-line bg-card shadow-[0_-2px_10px_rgb(0_0_0/12%)] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:max-h-none lg:h-[32rem] lg:w-96 lg:rounded-2xl lg:shadow-[0_4px_16px_rgb(0_0_0/16%)]"
+          style={{
+            bottom: keyboardInset || undefined,
+            maxHeight:
+              keyboardInset && viewportHeight
+                ? `calc(${viewportHeight}px - 0.75rem)`
+                : undefined,
+            transform: dragY ? `translateY(${dragY}px)` : undefined,
+            transition: dragging ? "none" : "transform 180ms ease-out",
+          }}
         >
           <div
             aria-hidden="true"
-            className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-line lg:hidden"
-          />
+            onTouchStart={(e) => {
+              dragStart.current = e.touches[0]?.clientY ?? null;
+              setDragging(true);
+            }}
+            onTouchMove={(e) => {
+              if (dragStart.current === null) return;
+              const next = (e.touches[0]?.clientY ?? 0) - dragStart.current;
+              setDragY(Math.max(0, next));
+            }}
+            onTouchEnd={() => {
+              setDragging(false);
+              dragStart.current = null;
+              if (dragY > 80) close();
+              else setDragY(0);
+            }}
+            onTouchCancel={() => {
+              setDragging(false);
+              dragStart.current = null;
+              setDragY(0);
+            }}
+            className="mx-auto mt-2 h-6 w-16 shrink-0 touch-none rounded-full pt-2.5 lg:hidden"
+          >
+            <span className="mx-auto block h-1 w-9 rounded-full bg-line" />
+          </div>
           <header className="flex items-center gap-2 border-b border-line bg-paper-deep px-4 py-3">
             <span className="flex size-8 items-center justify-center rounded-full bg-herb text-paper">
               <PanMascot className="size-[22px]" />
@@ -179,6 +218,8 @@ export default function ChefDock() {
               maxLength={2000}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Ask about a dish, a peso, a pan..."
+              enterKeyHint="send"
+              autoComplete="off"
               className="h-11 min-w-0 flex-1 px-3 text-base"
             />
             <button

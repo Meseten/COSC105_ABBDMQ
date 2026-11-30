@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { generatePlan } from "@/lib/gemini";
 import { claimAiCall, verifyRequest } from "@/lib/api-auth";
+import { validatePlanInput } from "@/lib/ai-input";
+import { classifyFoodRequest } from "@/lib/ai-classify";
 import type { PlanRequest } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -39,7 +41,15 @@ function invalid(message: string) {
   return NextResponse.json({ error: "bad_request", message }, { status: 400 });
 }
 
+function invalidInput(message: string, field?: string) {
+  return NextResponse.json(
+    { error: "invalid_input", message, ...(field ? { field } : {}) },
+    { status: 400 },
+  );
+}
+
 export async function POST(request: NextRequest) {
+  const requestId = crypto.randomUUID();
   const user = await verifyRequest(request);
   if (!user) {
     return NextResponse.json(
@@ -84,6 +94,33 @@ export async function POST(request: NextRequest) {
       ? Math.min(100000, Math.round(budgetRaw))
       : null;
 
+  // Reject mash, non-food text and prompt injection before the quota is
+  // touched, so a bad request costs neither a slot nor a Gemini call.
+  const verdict = validatePlanInput({ ingredients, avoid, notes, diet, cuisine });
+  if (!verdict.ok) {
+    return invalidInput(verdict.message, verdict.field);
+  }
+
+  // Only the unknown-but-plausible cases pay for a model call. Obvious mash,
+  // non-food text and injection were already refused above, before quota.
+  if (verdict.review) {
+    const judged = await classifyFoodRequest(
+      [
+        `Ingredients: ${ingredients.join(", ")}`,
+        `Avoid: ${avoid.length ? avoid.join(", ") : "none"}`,
+        `Diet: ${diet || "none"}`,
+        `Cuisine: ${cuisine || "any"}`,
+        `Notes: ${notes || "none"}`,
+      ].join("\n"),
+    );
+    if (judged && !judged.valid) {
+      return invalidInput(
+        "That doesn't look like food. List real ingredients you have.",
+        "ingredients",
+      );
+    }
+  }
+
   const planRequest: PlanRequest = {
     ingredients,
     avoid,
@@ -127,12 +164,14 @@ export async function POST(request: NextRequest) {
     const plan = await generatePlan(planRequest);
     return NextResponse.json({ plan });
   } catch (err) {
-    // Provider detail stays in the log; the browser gets a code and a sentence.
-    console.error("[api/plan] generation failed", err);
+    // Provider detail stays in the log; the browser gets a code, a sentence and
+    // a request id the cook can quote in a bug report.
+    console.error(`[api/plan] generation failed request=${requestId}`, err);
     return NextResponse.json(
       {
         error: "upstream",
         message: "Could not finish the plan. Try again in a minute.",
+        requestId,
       },
       { status: 502 },
     );

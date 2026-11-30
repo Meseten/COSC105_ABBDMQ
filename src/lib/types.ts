@@ -6,6 +6,8 @@ export interface PlannedMeal {
   name: string;
   description: string;
   usedAvailableIngredients: string[];
+  /** Rough kcal per serving; 0 means the model did not estimate one. */
+  calories: number;
 }
 
 export interface PlanDay {
@@ -54,8 +56,18 @@ export interface SavedPlan {
 }
 
 export interface PlanApiError {
-  error: "not_configured" | "rate_limited" | "invalid" | "upstream" | "bad_request";
+  error:
+    | "not_configured"
+    | "rate_limited"
+    | "daily_limit"
+    | "quota_unavailable"
+    | "unauthorized"
+    | "invalid"
+    | "invalid_input"
+    | "upstream"
+    | "bad_request";
   message: string;
+  field?: string;
 }
 
 export function parsePlanResult(raw: unknown, request: PlanRequest): MealPlanResult {
@@ -78,6 +90,10 @@ export function parsePlanResult(raw: unknown, request: PlanRequest): MealPlanRes
           : "No meal planned",
       description: typeof m.description === "string" ? m.description.trim() : "",
       usedAvailableIngredients: used,
+      calories:
+        typeof m.calories === "number" && Number.isFinite(m.calories)
+          ? Math.min(3000, Math.max(0, Math.round(m.calories)))
+          : 0,
     };
   };
 
@@ -94,6 +110,22 @@ export function parsePlanResult(raw: unknown, request: PlanRequest): MealPlanRes
       })
     : [];
   if (days.length === 0) throw new Error("plan has no days");
+
+  // A model that fills more than a third of the slots with the fallback is
+  // degraded, not a plan. Throw so the route returns a retry instead of
+  // shipping an empty week.
+  const totalSlots = days.length * MEAL_SLOTS.length;
+  const missingSlots = days.reduce(
+    (count, day) =>
+      count +
+      MEAL_SLOTS.filter(
+        (slot) => day.meals[slot].name.trim().toLowerCase() === "no meal planned",
+      ).length,
+    0,
+  );
+  if (missingSlots > totalSlots / 3) {
+    throw new Error("plan is mostly empty");
+  }
 
   const shoppingList: ShoppingItem[] = Array.isArray(o.shoppingList)
     ? (o.shoppingList as Record<string, unknown>[])

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useSaveData } from "@/lib/use-save-data";
 
 /**
  * A cook's photo, or their initial on the paper tone when they have not
@@ -19,6 +20,7 @@ export default function Avatar({
 }) {
   const label = (name ?? "?").trim().slice(0, 1).toUpperCase() || "?";
   const style = { width: size, height: size };
+  const saveData = useSaveData();
 
   if (url) {
     return (
@@ -27,6 +29,8 @@ export default function Avatar({
         alt={`${name ?? "Cook"} profile photo`}
         width={size * 2}
         height={size * 2}
+        sizes={saveData ? `${size}px` : `${size * 2}px`}
+        loading="lazy"
         style={style}
         className={`shrink-0 rounded-full object-cover ${className}`}
       />

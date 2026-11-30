@@ -1,17 +1,28 @@
 "use client";
 
 import { db } from "./db";
-import { photoProblem, removePhoto, uploadPhoto } from "./photos";
+import { photoProblem, removePhoto, squarePhoto, uploadPhoto } from "./photos";
 
 /** Uploads to the cook's own folder, then points the profile at the file. */
 export async function setAvatar(userId: string, file: File): Promise<string> {
   const problem = photoProblem(file);
   if (problem) throw new Error(problem);
-  const url = await uploadPhoto(userId, file);
+  const cropped = await squarePhoto(file);
+  const url = await uploadPhoto(userId, cropped);
   const sb = db();
   if (!sb) throw new Error("Storage not configured.");
+  const { data: current } = await sb
+    .from("profiles")
+    .select("avatar_url")
+    .eq("id", userId)
+    .maybeSingle();
+  const previous = current?.avatar_url ? String(current.avatar_url) : null;
   const { error } = await sb.from("profiles").update({ avatar_url: url }).eq("id", userId);
-  if (error) throw new Error(error.message);
+  if (error) {
+    await removePhoto(url);
+    throw new Error(error.message);
+  }
+  if (previous && previous !== url) await removePhoto(previous);
   window.dispatchEvent(new Event("coci:profile-updated"));
   return url;
 }

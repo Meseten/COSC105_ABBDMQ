@@ -20,12 +20,15 @@ export function middleware(request: NextRequest) {
     "default-src 'self'",
     // Next stamps this nonce on its scripts; chunks it inserts later inherit
     // trust through strict-dynamic. Development also needs eval for HMR.
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${DEV ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${DEV ? " 'unsafe-eval'" : ""}`,
     // Inline style attributes (progress bars, safe-area padding) need this.
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${SUPABASE_ORIGIN}`,
+    "frame-src https://challenges.cloudflare.com",
+    // Supabase photos plus Google account avatars once OAuth is enabled.
+    `img-src 'self' data: blob: ${SUPABASE_ORIGIN} https://*.googleusercontent.com https://challenges.cloudflare.com`,
     "font-src 'self' data:",
-    `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://vitals.vercel-insights.com${
+    // Gemini is called only from /api routes; the browser never gets its origin.
+    `connect-src 'self' ${SUPABASE_ORIGIN} ${SUPABASE_WS} https://vitals.vercel-insights.com https://challenges.cloudflare.com${
       DEV ? " ws://127.0.0.1:* ws://localhost:*" : ""
     }`,
     "media-src 'self' blob:",
@@ -35,6 +38,8 @@ export function middleware(request: NextRequest) {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    "report-uri /api/csp-report",
+    "report-to csp-endpoint",
     ...(DEV ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 
@@ -44,6 +49,7 @@ export function middleware(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", policy);
+  response.headers.set("Reporting-Endpoints", 'csp-endpoint="/api/csp-report"');
   return response;
 }
 

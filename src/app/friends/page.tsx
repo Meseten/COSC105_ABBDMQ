@@ -9,19 +9,24 @@ import Footer from "@/components/Footer";
 import Avatar from "@/components/Avatar";
 import { getSignedInUserId } from "@/lib/plans";
 import {
+  acceptFollowRequest,
+  declineFollowRequest,
   loadFollowers,
   loadFollowing,
+  loadFollowRequests,
   loadSuggestions,
   setFollowing,
   type CookRow,
+  type FollowRequestRow,
 } from "@/lib/social";
 import { useSession } from "@/lib/auth";
 import { Lock, UserPlus } from "lucide-react";
 
-type Tab = "discover" | "crew" | "followers";
+type Tab = "discover" | "requests" | "crew" | "followers";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "discover", label: "Kitchens to peek" },
+  { key: "requests", label: "Requests" },
   { key: "crew", label: "My comares" },
   { key: "followers", label: "They follow me" },
 ];
@@ -65,6 +70,9 @@ export default function FriendsPage() {
   const [tab, setTab] = useState<Tab>("discover");
   const [userId, setUserId] = useState<string | null>(null);
   const [rows, setRows] = useState<CookRow[] | null>(null);
+  const [requests, setRequests] = useState<FollowRequestRow[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     void getSignedInUserId().then(setUserId);
@@ -77,11 +85,25 @@ export default function FriendsPage() {
       return;
     }
     setRows(null);
+    setNextCursor(null);
     let alive = true;
     if (tab === "discover") void loadSuggestions(userId, 24).then((r) => alive && setRows(r));
     else if (!userId) void loadSuggestions(null, 24).then((r) => alive && setRows(r));
-    else if (tab === "followers") void loadFollowers(userId).then((r) => alive && setRows(r));
-    else void loadFollowing(userId).then((r) => alive && setRows(r));
+    else if (tab === "requests") {
+      void loadFollowRequests(userId).then((r) => alive && setRequests(r));
+    } else if (tab === "followers") {
+      void loadFollowers(userId).then((page) => {
+        if (!alive) return;
+        setRows(page.rows);
+        setNextCursor(page.nextCursor);
+      });
+    } else {
+      void loadFollowing(userId).then((page) => {
+        if (!alive) return;
+        setRows(page.rows);
+        setNextCursor(page.nextCursor);
+      });
+    }
     return () => {
       alive = false;
     };
@@ -93,11 +115,43 @@ export default function FriendsPage() {
       return;
     }
     try {
-      await setFollowing(userId, cook.id, true);
+      const result = await setFollowing(userId, cook.id, true);
       setRows((prev) => prev?.filter((r) => r.id !== cook.id) ?? prev);
-      toast.success(`Added ${cook.display_name} to your comares.`);
+      toast.success(
+        result === "requested"
+          ? `Request sent to ${cook.display_name}.`
+          : `Added ${cook.display_name} to your comares.`,
+      );
     } catch {
       toast.error("Could not save that, the kitchen hiccuped.");
+    }
+  };
+
+  const respond = async (request: FollowRequestRow, accept: boolean) => {
+    try {
+      if (accept) await acceptFollowRequest(request.requestId);
+      else await declineFollowRequest(request.requestId);
+      setRequests((prev) => prev?.filter((r) => r.id !== request.id) ?? prev);
+      toast.success(accept ? `${request.display_name} is in your comares.` : "Request declined.");
+    } catch {
+      toast.error("Could not answer that request just now.");
+    }
+  };
+
+  const loadMore = async () => {
+    if (!userId || !nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page =
+        tab === "followers"
+          ? await loadFollowers(userId, nextCursor)
+          : await loadFollowing(userId, nextCursor);
+      setRows((prev) => [...(prev ?? []), ...page.rows]);
+      setNextCursor(page.nextCursor);
+    } catch {
+      toast.error("Could not load more cooks.");
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -171,7 +225,53 @@ export default function FriendsPage() {
           </div>
         </section>
 
-        {rows === null ? (
+        {tab === "requests" ? (
+          requests === null ? (
+            <p className="mt-2 border-t border-line px-5 py-8 text-sm text-mute sm:px-7">
+              <span className="simmer">Opening the requests...</span>
+            </p>
+          ) : requests.length === 0 ? (
+            <section className="mt-2 border-t border-line px-5 py-8 sm:px-7">
+              <p className="text-base font-bold">No one is knocking</p>
+              <p className="mt-1 text-sm text-mute">
+                Requests land here only when a private kitchen asks to follow yours.
+              </p>
+              <Link
+                href="/community"
+                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+              >
+                Peek at the community board
+              </Link>
+            </section>
+          ) : (
+            <ul className="mt-2 divide-y divide-line border-t border-line">
+              {requests.map((request) => (
+                <CookRowItem
+                  key={request.requestId}
+                  cook={request}
+                  action={
+                    <div className="flex shrink-0 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void respond(request, true)}
+                        className="min-h-9 rounded-full bg-herb px-3 text-xs font-bold text-paper active:opacity-70"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void respond(request, false)}
+                        className="min-h-9 rounded-full border border-line px-3 text-xs font-bold text-mute active:bg-paper-deep hover:border-brake hover:text-brake"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  }
+                />
+              ))}
+            </ul>
+          )
+        ) : rows === null ? (
           <p className="mt-2 border-t border-line px-5 py-8 text-sm text-mute sm:px-7">
             <span className="simmer">Knocking on kitchens...</span>
           </p>
@@ -191,6 +291,22 @@ export default function FriendsPage() {
                   ? "Follow a cook or two. Their boards land on the community feed."
                   : "Nobody follows you yet. Share a plan and the board does the talking."}
             </p>
+            {tab === "crew" ? (
+              <button
+                type="button"
+                onClick={() => setTab("discover")}
+                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+              >
+                Find cooks to follow
+              </button>
+            ) : (
+              <Link
+                href={tab === "discover" ? "/community" : "/"}
+                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+              >
+                {tab === "discover" ? "Browse the community board" : "Plan and share a board"}
+              </Link>
+            )}
           </section>
         ) : (
           <>
@@ -223,6 +339,18 @@ export default function FriendsPage() {
                 />
               ))}
             </ul>
+            {(tab === "crew" || tab === "followers") && nextCursor && (
+              <div className="px-5 py-4 sm:px-7">
+                <button
+                  type="button"
+                  onClick={() => void loadMore()}
+                  disabled={loadingMore}
+                  className="min-h-10 rounded-full border border-line px-4 text-sm font-bold transition-colors active:bg-paper-deep hover:border-herb hover:text-herb disabled:opacity-60"
+                >
+                  {loadingMore ? "Loading..." : "Load more cooks"}
+                </button>
+              </div>
+            )}
             {tab === "crew" && (
               <p className="flex items-center gap-1.5 px-5 py-4 text-[11px] text-mute sm:px-7">
                 <Lock className="size-3" aria-hidden="true" />

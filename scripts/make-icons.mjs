@@ -36,11 +36,66 @@ function mark({ paper = PAPER, fg = INK, face = paper, accent = HERB, sun = SUN 
 }
 
 function render(svg, size) {
-  const r = new Resvg(svg, {
+  // Explicit width/height plus fitTo: some resvg builds ignore fitTo alone on
+  // viewBox-only SVGs and return the 512 px default.
+  const sized = svg.replace("<svg ", `<svg width="${size}" height="${size}" `);
+  const r = new Resvg(sized, {
     fitTo: { mode: "width", value: size },
     font: { loadSystemFonts: false, loadExternalFonts: false },
   });
   return r.render().asPng();
+}
+
+function renderSized(svg, width, height) {
+  const sized = svg.replace("<svg ", `<svg width="${width}" height="${height}" `);
+  const r = new Resvg(sized, {
+    fitTo: { mode: "width", value: width },
+    font: { loadSystemFonts: false, loadExternalFonts: false },
+  });
+  return r.render().asPng();
+}
+
+/** Paper-coloured iOS launch image with the mark centred at a calm size. */
+function splash(width, height) {
+  const inner = mark()
+    .replace(/^[\s\S]*?<svg[^>]*>/, "")
+    .replace(/<\/svg>\s*$/, "");
+  const art = Math.round(Math.min(width, height) * 0.34);
+  const x = Math.round((width - art) / 2);
+  const y = Math.round((height - art) / 2);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">
+  <rect width="${width}" height="${height}" fill="${PAPER}"/>
+  <g transform="translate(${x} ${y}) scale(${art / 512})">${inner}</g>
+</svg>`;
+}
+
+/** Full-bleed paper with the mark inside Android's 80% safe zone. */
+function maskableMark() {
+  const inner = mark()
+    .replace(/^[\s\S]*?<svg[^>]*>/, "")
+    .replace(/<\/svg>\s*$/, "");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="${PAPER}"/>
+  <g transform="translate(51.2 51.2) scale(0.8)">${inner}</g>
+</svg>`;
+}
+
+/** Wrap a PNG in a one-image ICO container (PNG payloads are valid ICO). */
+function toIco(png, size) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(1, 4);
+  const entry = Buffer.alloc(16);
+  entry[0] = size >= 256 ? 0 : size;
+  entry[1] = size >= 256 ? 0 : size;
+  entry[2] = 0;
+  entry[3] = 0;
+  entry.writeUInt16LE(1, 4);
+  entry.writeUInt16LE(32, 6);
+  entry.writeUInt32LE(png.length, 8);
+  entry.writeUInt32LE(22, 12);
+  return Buffer.concat([header, entry, png]);
 }
 
 mkdirSync("public/icons", { recursive: true });
@@ -50,12 +105,14 @@ writeFileSync("public/icons/icon-192.png", render(app, 192));
 writeFileSync("public/icons/icon-512.png", render(app, 512));
 
 // Maskable: the artwork sits in the inner 80% safe zone on a full-bleed paper.
-const maskable = mark();
-writeFileSync("public/icons/icon-512-maskable.png", render(maskable, 512));
+writeFileSync("public/icons/icon-512-maskable.png", render(maskableMark(), 512));
+writeFileSync("public/icons/apple-touch-icon.png", render(mark(), 180));
 
 // Favicon + Apple touch icon share the artwork, tinted differently.
 const favicon = mark({ fg: PAPER, paper: INK, face: INK, accent: "#9CC47E", sun: "#D9A04A" });
-writeFileSync("public/favicon.png", render(favicon, 64));
+const faviconPng = render(favicon, 48);
+writeFileSync("public/favicon.png", faviconPng);
+writeFileSync("public/favicon.ico", toIco(Buffer.from(faviconPng), 48));
 writeFileSync("public/icon-192-alt.png", render(favicon, 192));
 
 // App icon and apple icon live at the app directory root.
@@ -63,8 +120,27 @@ const dark = mark({ paper: "#201D15", fg: "#EDE6D4", accent: "#9CC47E" });
 writeFileSync("src/app/icon.png", render(dark, 180));
 writeFileSync("src/app/apple-icon.png", render(mark(), 180));
 
+// iOS launch images for the phone and tablet sizes people install on.
+mkdirSync("public/splash", { recursive: true });
+const SPLASHES = [
+  [1170, 2532],
+  [1284, 2778],
+  [1290, 2796],
+  [1536, 2048],
+  [1668, 2388],
+  [2048, 2732],
+];
+for (const [width, height] of SPLASHES) {
+  writeFileSync(
+    `public/splash/apple-splash-${width}x${height}.png`,
+    renderSized(splash(width, height), width, height),
+  );
+}
+
 console.log("icons regenerated:");
 console.log("  public/icons/icon-192.png");
 console.log("  public/icons/icon-512.png");
 console.log("  public/icons/icon-512-maskable.png");
-console.log("  src/app/icon.png, src/app/apple-icon.png, public/favicon.png");
+console.log("  public/icons/apple-touch-icon.png");
+console.log("  src/app/icon.png, src/app/apple-icon.png, public/favicon.png, public/favicon.ico");
+console.log("  public/splash/apple-splash-*.png");

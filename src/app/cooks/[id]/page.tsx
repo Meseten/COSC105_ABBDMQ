@@ -11,20 +11,24 @@ import { CociMascot } from "@/components/CociMascot";
 import { db } from "@/lib/db";
 import { useSession } from "@/lib/auth";
 import {
+  getFollowState,
   loadCrewCounts,
-  isFollowing,
   setFollowing,
   type CookRow,
 } from "@/lib/social";
 import { loadPublicPlans, toggleLike, type PublicPlan } from "@/lib/community";
+import { blockUser, isBlocked, unblockUser } from "@/lib/blocks";
 import { getSignedInUserId } from "@/lib/plans";
 import { pesos } from "@/lib/types";
 import toast from "react-hot-toast";
 import { Lock } from "lucide-react";
 import Avatar from "@/components/Avatar";
 import CociLogo from "@/components/CociLogo";
+import { useSaveData } from "@/lib/use-save-data";
+import ReportButton from "@/components/ReportButton";
 
 export default function CookPage() {
+  const saveData = useSaveData();
   const params = useParams<{ id: string }>();
   const cookId = typeof params.id === "string" ? params.id : "";
   const router = useRouter();
@@ -35,9 +39,11 @@ export default function CookPage() {
   >(null);
   const [missing, setMissing] = useState(false);
   const [following, setFollowingState] = useState(false);
+  const [requested, setRequested] = useState(false);
   const [crew, setCrew] = useState({ following: 0, followers: 0 });
   const [plans, setPlans] = useState<PublicPlan[] | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
     if (!cookId) return;
@@ -57,13 +63,29 @@ export default function CookPage() {
   }, [cookId, session]);
 
   useEffect(() => {
+    if (!userId || !cookId || userId === cookId) {
+      setBlocked(false);
+      return;
+    }
+    let alive = true;
+    void isBlocked(userId, cookId).then((next) => {
+      if (alive) setBlocked(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId, cookId]);
+
+  useEffect(() => {
     if (session === undefined || !cookId) return;
     let alive = true;
-    void isFollowing(userId, cookId).then((next) => {
-      if (alive) setFollowingState(next);
+    void getFollowState(userId, cookId).then((next) => {
+      if (!alive) return;
+      setFollowingState(next === "following");
+      setRequested(next === "requested");
     });
-    void loadPublicPlans(userId).then((list) => {
-      if (alive) setPlans(list.filter((p) => p.user_id === cookId));
+    void loadPublicPlans(userId).then((page) => {
+      if (alive) setPlans(page.rows.filter((p) => p.user_id === cookId));
     });
     return () => {
       alive = false;
@@ -77,16 +99,67 @@ export default function CookPage() {
       return;
     }
     if (!userId) return;
-    const was = following;
-    setFollowingState(!was);
-    setCrew((c) => ({ ...c, followers: c.followers + (was ? -1 : 1) }));
+    const wasFollowing = following;
+    const wasRequested = requested;
+    const next = !(wasFollowing || wasRequested);
     try {
-      await setFollowing(userId, cookId, !was);
-      toast.success(was ? "Removed from your comares." : "Added to your comares.");
+      const result = await setFollowing(userId, cookId, next);
+      setFollowingState(result === "following");
+      setRequested(result === "requested");
+      if (result === "following" && !wasFollowing) {
+        setCrew((c) => ({ ...c, followers: c.followers + 1 }));
+      } else if (wasFollowing) {
+        setCrew((c) => ({ ...c, followers: Math.max(0, c.followers - 1) }));
+      }
+      toast.success(
+        result === "requested"
+          ? "Request sent. Their kitchen stays private until they accept."
+          : result === "following"
+            ? "Added to your comares."
+            : wasRequested
+              ? "Follow request cancelled."
+              : "Removed from your comares.",
+      );
     } catch {
-      setFollowingState(was);
-      setCrew((c) => ({ ...c, followers: c.followers + (was ? 1 : -1) }));
+      setFollowingState(wasFollowing);
+      setRequested(wasRequested);
       toast.error("Could not save that.");
+    }
+  };
+
+  const toggleBlock = async () => {
+    if (!signedIn) {
+      toast.error("Sign in to block a cook.");
+      router.push("/login");
+      return;
+    }
+    if (!userId) return;
+    const next = !blocked;
+    if (
+      next &&
+      !window.confirm(
+        `Block ${cook?.display_name ?? "this cook"}? Their boards, comments and chat messages disappear for you, and you stop following each other.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      if (next) await blockUser(userId, cookId);
+      else await unblockUser(userId, cookId);
+      setBlocked(next);
+      if (next) {
+        setPlans([]);
+        if (following) setCrew((c) => ({ ...c, followers: Math.max(0, c.followers - 1) }));
+        setFollowingState(false);
+        setRequested(false);
+        toast.success("Blocked. They are out of your board, comments and chat.");
+      } else {
+        const page = await loadPublicPlans(userId);
+        setPlans(page.rows.filter((p) => p.user_id === cookId));
+        toast.success("Unblocked. Their kitchen is visible again.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not change that block.");
     }
   };
 
@@ -171,16 +244,39 @@ export default function CookPage() {
                   )}
                 </div>
                 {userId !== cookId && (
-                  <button
-                    type="button"
-                    onClick={() => void flipFollow()}
-                    aria-pressed={following}
-                    className={`min-h-10 shrink-0 rounded-sm px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 ${
-                      following ? "bg-ink/[0.55]" : "bg-herb"
-                    }`}
-                  >
-                    {following ? "Following" : "Follow"}
-                  </button>
+                  <div className="flex shrink-0 flex-wrap items-center justify-center gap-1">
+                    {blocked ? (
+                      <button
+                        type="button"
+                        onClick={() => void toggleBlock()}
+                        className="min-h-10 shrink-0 rounded-sm border border-line px-5 text-sm font-bold text-mute transition-colors hover:border-herb hover:text-herb"
+                      >
+                        Unblock
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void flipFollow()}
+                          aria-pressed={following || requested}
+                          className={`min-h-10 shrink-0 rounded-sm px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 ${
+                            following ? "bg-ink/[0.55]" : requested ? "bg-sun-deep" : "bg-herb"
+                          }`}
+                        >
+                          {following ? "Following" : requested ? "Requested" : "Follow"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void toggleBlock()}
+                          className="min-h-10 shrink-0 rounded-sm px-4 text-sm font-bold text-mute transition-colors hover:text-brake"
+                          title={`Block ${cook.display_name}`}
+                        >
+                          Block
+                        </button>
+                        <ReportButton kind="user" id={cookId} reporterId={userId} />
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -208,7 +304,22 @@ export default function CookPage() {
               </dl>
             </section>
 
-            {locked ? (
+            {blocked ? (
+              <section className="index-card mt-6 flex flex-col items-center p-8 text-center">
+                <h2 className="font-display text-xl font-semibold">You blocked this cook</h2>
+                <p className="mx-auto mt-2 max-w-sm text-sm text-mute">
+                  Their boards, chikas and chat messages stay out of your way. Unblock
+                  when you want to see their kitchen again.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void toggleBlock()}
+                  className="mt-4 min-h-10 rounded-full bg-herb px-5 text-sm font-bold text-paper active:opacity-70"
+                >
+                  Unblock {cook.display_name}
+                </button>
+              </section>
+            ) : locked ? (
               <section className="index-card mt-6 flex flex-col items-center p-8 text-center">
                 <CociMascot className="w-40" viewBox="92 46 216 242" />
                 <h2 className="mt-4 font-display text-xl font-semibold">
@@ -248,7 +359,12 @@ export default function CookPage() {
                               alt=""
                               width={400}
                               height={400}
-                              sizes="(max-width: 640px) 50vw, 33vw"
+                              sizes={
+                                saveData
+                                  ? "(max-width: 640px) 25vw, 160px"
+                                  : "(max-width: 640px) 50vw, 33vw"
+                              }
+                              loading="lazy"
                               className="aspect-square w-full rounded-sm object-cover"
                             />
                           ) : (

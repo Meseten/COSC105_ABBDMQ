@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { CookingPot, Notebook, Users, Search, CircleUser } from "lucide-react";
+import { getSignedInUserId } from "@/lib/plans";
+import { subscribeToNotifications, unreadCount } from "@/lib/notifications";
+import { useSaveData } from "@/lib/use-save-data";
 
 /**
  * The phone bar: five thumb-reach tabs, icon over label, the one you are on
@@ -19,6 +23,35 @@ const TABS = [
 
 export default function MobileTabBar() {
   const pathname = usePathname();
+  const saveData = useSaveData();
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    let stop = () => {};
+    void getSignedInUserId().then(async (uid) => {
+      if (!uid || !alive) return;
+      const refresh = async () => {
+        const next = await unreadCount(uid);
+        if (alive) setUnread(next);
+      };
+      await refresh();
+      if (alive) stop = subscribeToNotifications(uid, () => void refresh());
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    const nav = navigator as Navigator & {
+      setAppBadge?: (count: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (unread > 0) void nav.setAppBadge?.(unread).catch(() => {});
+    else void nav.clearAppBadge?.().catch(() => {});
+  }, [unread]);
 
   if (pathname === "/login") return null;
 
@@ -37,8 +70,14 @@ export default function MobileTabBar() {
             <li key={tab.href} className="flex">
               <Link
                 href={tab.href}
+                prefetch={!saveData}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-[3.4rem] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 px-1 pt-1.5 pb-1.5 text-[10px] font-bold tracking-tight transition-transform active:scale-[0.93] ${
+                aria-label={
+                  tab.href === "/profile" && unread > 0
+                    ? `Profile, ${unread} unread notifications`
+                    : undefined
+                }
+                className={`relative flex min-h-[3.4rem] flex-1 flex-col items-center justify-center gap-0.5 border-t-2 px-1 pt-1.5 pb-1.5 text-[10px] font-bold tracking-tight transition-transform active:scale-[0.93] ${
                   active ? "border-herb text-herb" : "border-transparent text-mute"
                 }`}
               >
@@ -48,6 +87,12 @@ export default function MobileTabBar() {
                   aria-hidden="true"
                 />
                 <span>{tab.label}</span>
+                {tab.href === "/profile" && unread > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1 right-[calc(50%-1.35rem)] size-2 rounded-full bg-brake ring-2 ring-card"
+                  />
+                )}
               </Link>
             </li>
           );

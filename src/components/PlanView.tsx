@@ -126,6 +126,11 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
                 {meal.description && (
                   <p className="mt-1 text-base text-mute">{meal.description}</p>
                 )}
+                {meal.calories > 0 && (
+                  <p className="mt-1 text-xs font-bold text-sun-deep">
+                    ~{meal.calories} kcal per serving · estimate
+                  </p>
+                )}
                 {meal.usedAvailableIngredients.length > 0 && (
                   <p className="mt-2 flex flex-wrap gap-1.5">
                     {meal.usedAvailableIngredients.map((ing) => (

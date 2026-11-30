@@ -2,6 +2,7 @@
 
 import { db } from "./db";
 import { grantPlanXp } from "./community";
+import { flushSyncQueue, queueSync, registerSyncExecutor, type SyncStatus } from "./sync-queue";
 import { planTitle, type MealPlanResult, type SavedPlan } from "./types";
 
 const LOCAL_KEY = "pantrypal.plans.v2";
@@ -16,6 +17,57 @@ export function stashPantryHandoff(ingredients: string[]): void {
     window.localStorage.setItem(PANTRY_HANDOFF_KEY, JSON.stringify(ingredients));
   } catch {
     // storage blocked; the button just won't refill the planner
+  }
+}
+
+/** A cookbook recipe poured into the planner, name and ingredients included. */
+export const RECIPE_HANDOFF_KEY = "pantrypal.recipe.handoff.v1";
+
+export interface RecipeHandoff {
+  title: string;
+  ingredients: string[];
+}
+
+/** Stashes a recipe for the home planner to pick up on next view. */
+export function stashRecipeHandoff(title: string, ingredients: string[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      RECIPE_HANDOFF_KEY,
+      JSON.stringify({
+        title: title.slice(0, 80),
+        ingredients: ingredients.slice(0, 60),
+      }),
+    );
+  } catch {
+    // storage blocked; the button just won't refill the planner
+  }
+}
+
+/** Takes the stashed recipe once; returns null when there is no handoff. */
+export function pullRecipeHandoff(): RecipeHandoff | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(RECIPE_HANDOFF_KEY);
+    if (raw === null) return null;
+    window.localStorage.removeItem(RECIPE_HANDOFF_KEY);
+    const parsed = JSON.parse(raw) as Partial<RecipeHandoff>;
+    if (typeof parsed.title !== "string" || !Array.isArray(parsed.ingredients)) {
+      return null;
+    }
+    return {
+      title: parsed.title.slice(0, 80),
+      ingredients: parsed.ingredients
+        .filter((s): s is string => typeof s === "string")
+        .slice(0, 60),
+    };
+  } catch {
+    try {
+      window.localStorage.removeItem(RECIPE_HANDOFF_KEY);
+    } catch {
+      // ignore
+    }
+    return null;
   }
 }
 
@@ -64,12 +116,40 @@ export function getLocalPlans(): SavedPlan[] {
   return readLocal().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+let cachedUserId: string | null | undefined;
+let authBound = false;
+let authLookup: Promise<string | null> | null = null;
+
+function bindAuth(sb: NonNullable<ReturnType<typeof db>>): void {
+  if (authBound) return;
+  authBound = true;
+  sb.auth.onAuthStateChange((_event, session) => {
+    cachedUserId =
+      session?.user && !session.user.is_anonymous ? session.user.id : null;
+    authLookup = null;
+  });
+}
+
+/** One cached session read, refreshed by Supabase's auth events. */
 export async function getSignedInUserId(): Promise<string | null> {
   const sb = db();
   if (!sb) return null;
-  const { data } = await sb.auth.getUser();
-  if (!data?.user || data.user.is_anonymous) return null;
-  return data.user.id;
+  bindAuth(sb);
+  if (cachedUserId !== undefined) return cachedUserId;
+  if (authLookup) return authLookup;
+  authLookup = sb.auth
+    .getSession()
+    .then(({ data }) => {
+      cachedUserId =
+        data.session?.user && !data.session.user.is_anonymous
+          ? data.session.user.id
+          : null;
+      return cachedUserId;
+    })
+    .finally(() => {
+      authLookup = null;
+    });
+  return authLookup;
 }
 
 interface RemotePlanRow {
@@ -86,6 +166,7 @@ export async function loadPlans(): Promise<SavedPlan[]> {
   const sb = userId ? db() : null;
   if (!userId || !sb) return getLocalPlans();
 
+  await flushSyncQueue();
   const { data, error } = await sb
     .from("meal_plans")
     .select("id, title, created_at, data, pinned")
@@ -93,6 +174,7 @@ export async function loadPlans(): Promise<SavedPlan[]> {
     .order("created_at", { ascending: false })
     .limit(100);
 
+  // The device copy is a cache for offline reads, never a second source of truth.
   if (error || !Array.isArray(data)) return getLocalPlans();
 
   const remote = (data as RemotePlanRow[]).map((r) => ({
@@ -102,11 +184,8 @@ export async function loadPlans(): Promise<SavedPlan[]> {
     pinned: Boolean((r as { pinned?: boolean }).pinned),
     plan: r.data as MealPlanResult,
   }));
-  if (remote.length === 0) return getLocalPlans();
-
-  const local = getLocalPlans();
-  const remoteIds = new Set(remote.map((r) => r.id));
-  return sortPinnedFirst([...remote, ...local.filter((p) => !remoteIds.has(p.id))]);
+  writeLocal(remote);
+  return sortPinnedFirst(remote);
 }
 
 function sortPinnedFirst(plans: SavedPlan[]): SavedPlan[] {
@@ -117,65 +196,136 @@ function sortPinnedFirst(plans: SavedPlan[]): SavedPlan[] {
   });
 }
 
-/** Saves to the device always, and to the account when one is signed in. */
-export async function savePlan(plan: MealPlanResult): Promise<SavedPlan> {
+/** Saves locally for guests, or to the account for signed-in cooks. */
+export async function savePlan(
+  plan: MealPlanResult,
+): Promise<SavedPlan & { syncStatus: SyncStatus }> {
   const saved: SavedPlan = {
     id: crypto.randomUUID(),
     title: planTitle(plan.request),
     createdAt: plan.generatedAt,
     plan,
   };
-  writeLocal([saved, ...readLocal()]);
+  const userId = await getSignedInUserId();
+  const sb = userId ? db() : null;
+  if (!userId || !sb) {
+    writeLocal([saved, ...readLocal()]);
+    return { ...saved, syncStatus: "local" };
+  }
 
+  const { error } = await sb.from("meal_plans").insert({
+    id: saved.id,
+    user_id: userId,
+    title: saved.title,
+    data: {
+      ...plan,
+      request: plan.request, // kept whole so the shelf can replay the settings
+    },
+  });
+  writeLocal([saved, ...readLocal().filter((p) => p.id !== saved.id)]);
+  if (error) {
+    queueSync("plan-insert", { saved });
+    return { ...saved, syncStatus: "queued" };
+  }
+  void grantPlanXp(); // counted on the server, once per day
+  return { ...saved, syncStatus: "synced" };
+}
+
+/** Removes one shopping-list line and mirrors the edited plan to the account. */
+export async function removeShoppingItem(
+  saved: SavedPlan,
+  itemName: string,
+): Promise<SavedPlan> {
+  const next: SavedPlan = {
+    ...saved,
+    plan: {
+      ...saved.plan,
+      shoppingList: saved.plan.shoppingList.filter((i) => i.itemName !== itemName),
+    },
+  };
+  writeLocal(readLocal().map((p) => (p.id === saved.id ? next : p)));
   const userId = await getSignedInUserId();
   const sb = userId ? db() : null;
   if (userId && sb) {
-    try {
-      await sb.from("meal_plans").insert({
-        id: saved.id,
-        user_id: userId,
-        title: saved.title,
-        data: {
-          ...plan,
-          request: plan.request, // kept whole so the shelf can replay the settings
-        },
-      });
-    } catch {
-      // Mirror failed; the plan is still safely on this device.
-    }
-    void grantPlanXp(); // counted on the server, once per day
+    const { error } = await sb
+      .from("meal_plans")
+      .update({ data: next.plan })
+      .eq("id", saved.id)
+      .eq("user_id", userId);
+    if (error) queueSync("plan-remove-item", { saved: next });
   }
-  return saved;
+  return next;
 }
 
-export async function deletePlan(id: string): Promise<void> {
+export async function deletePlan(id: string): Promise<SyncStatus> {
   writeLocal(readLocal().filter((p) => p.id !== id));
   const userId = await getSignedInUserId();
   const sb = userId ? db() : null;
-  if (userId && sb) {
-    try {
-      await sb.from("meal_plans").delete().eq("id", id).eq("user_id", userId);
-    } catch {
-      // best effort
-    }
-  }
+  if (!userId || !sb) return "local";
+  const { error } = await sb.from("meal_plans").delete().eq("id", id).eq("user_id", userId);
+  if (error) return queueSync("plan-delete", { id });
+  return "synced";
 }
 
 /** Pins (or unpins) a plan; pinned plans lead the kitchen board. */
-export async function setPinned(id: string, pinned: boolean): Promise<void> {
-  writeLocal(
-    readLocal().map((p) => (p.id === id ? { ...p, pinned } : p)),
-  );
+export async function setPinned(id: string, pinned: boolean): Promise<SyncStatus> {
+  writeLocal(readLocal().map((p) => (p.id === id ? { ...p, pinned } : p)));
   const userId = await getSignedInUserId();
   const sb = userId ? db() : null;
-  if (userId && sb) {
-    try {
-      await sb.from("meal_plans").update({ pinned }).eq("id", id).eq("user_id", userId);
-    } catch {
-      // best effort; local copy already pinned
-    }
-  }
+  if (!userId || !sb) return "local";
+  const { error } = await sb
+    .from("meal_plans")
+    .update({ pinned })
+    .eq("id", id)
+    .eq("user_id", userId);
+  if (error) return queueSync("plan-pin", { id, pinned });
+  return "synced";
 }
+
+registerSyncExecutor(
+  ["plan-insert", "plan-delete", "plan-pin", "plan-remove-item"],
+  async (op) => {
+    const sb = db();
+    const userId = await getSignedInUserId();
+    if (!sb || !userId) throw new Error("Sign in to finish syncing this plan.");
+    if (op.kind === "plan-insert") {
+      const saved = op.payload.saved as SavedPlan;
+      const { error } = await sb.from("meal_plans").insert({
+        id: saved.id,
+        user_id: userId,
+        title: saved.title,
+        data: { ...saved.plan, request: saved.plan.request },
+      });
+      if (error && error.code !== "23505") throw new Error(error.message);
+      return;
+    }
+    if (op.kind === "plan-delete") {
+      const { error } = await sb
+        .from("meal_plans")
+        .delete()
+        .eq("id", String(op.payload.id))
+        .eq("user_id", userId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    if (op.kind === "plan-pin") {
+      const { error } = await sb
+        .from("meal_plans")
+        .update({ pinned: Boolean(op.payload.pinned) })
+        .eq("id", String(op.payload.id))
+        .eq("user_id", userId);
+      if (error) throw new Error(error.message);
+      return;
+    }
+    const saved = op.payload.saved as SavedPlan;
+    const { error } = await sb
+      .from("meal_plans")
+      .update({ data: saved.plan })
+      .eq("id", saved.id)
+      .eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  },
+);
 
 /** Renders a plan as a plain grocery-note text file for download/sharing. */
 export function planToText(saved: SavedPlan): string {

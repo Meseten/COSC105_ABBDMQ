@@ -32,9 +32,9 @@ Goals:
 - The design feels like coci, with its own identity (editorial
   kitchen-journal voice), not like a generic template.
 
-Non-goals (v1): multi-user accounts with passwords, nutrition databases with
-verified calorie/price data, barcode scanning. Cost figures are clearly
-labeled AI estimates, never presented as verified prices.
+Non-goals (v1): native iOS/Android builds, nutrition databases with verified
+calorie/price data, barcode scanning and barcode price lookup. Cost figures are
+clearly labeled AI estimates, never presented as verified prices.
 
 ## 3. Users and Key Scenarios
 
@@ -57,7 +57,8 @@ Scenarii covered by the feature list:
    from the home screen, view saved plans and the last generated plan. Only
    new generation waits for internet.
 6. **Device change.** The cloud shelf (Supabase) restores the plan library on
-   a new device when signed back into the same anonymous session.
+   a new device when signed back into the same account. A guest session can be
+   upgraded in place without losing its rows.
 
 ## 4. Functional Requirements
 
@@ -73,7 +74,8 @@ Scenarii covered by the feature list:
 ### 4.2 LLM planning pipeline (`POST /api/plan`)
 
 - Input parsed and bounded server-side (lengths, numeric ranges).
-- Cooldown per IP (5 s) so class demos cannot stampede the key.
+- Per-account quota and cooldown in Postgres so class demos and scripted
+  signups cannot stampede the key.
 - System prompt encodes Filipino-household rules: pantry-first usage, diet
   respect, dish repetition limits, beginner-level steps, realistic quantities,
   honest budget verdict.
@@ -125,8 +127,9 @@ Scenarii covered by the feature list:
 - **Secrete-free API design**: the browser posts the pantry to `/api/plan`;
   only the Node runtime route reads `GEMINI_API_KEY` and talks to Google's
   endpoint. The key never reaches the client bundle.
-- **Database**: Supabase (PostgreSQL) with anonymous sessions and row-level
-  security. Schema in `supabase/migrations/0001_meal_plans.sql`.
+- **Database**: Supabase (PostgreSQL) with email/password, magic-link and
+  anonymous-upgrade sessions, plus row-level security. Schema in
+  `supabase/migrations/0001_meal_plans.sql` and later migrations.
 - **Fonts**: Fraunces (display) and Atkinson Hyperlegible (body) via
   `next/font`, self-hosted at build time.
 - **Hosting**: Vercel for both frontend and API routes; Supabase project is
@@ -135,7 +138,8 @@ Scenarii covered by the feature list:
 ## 6. Security, Privacy, Responsible AI
 
 - Keys only in environment variables; `.env.example` carries names alone.
-- Per-IP cooldown bounded.
+- Per-account AI quota and cooldown, verified bearer tokens and RLS on every
+  user-owned table.
 - Supabase RLS restricts rows to the session owner (`auth.uid() = user_id`);
   anon publishable credentials only.
 - Responsible AI: AI output is clearly attributed ("AI-generated; read a

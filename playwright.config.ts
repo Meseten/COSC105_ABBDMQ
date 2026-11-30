@@ -20,7 +20,7 @@ export default defineConfig({
     locale: "en-PH",
   },
   webServer: {
-    command: `npx next dev -p ${PORT}`,
+    command: `npx next dev -p ${PORT} --hostname 127.0.0.1`,
     port: PORT,
     reuseExistingServer: true,
     timeout: 120_000,

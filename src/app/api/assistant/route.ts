@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { claimAiCall, verifyRequest } from "@/lib/api-auth";
+import { validateAssistantInput } from "@/lib/ai-input";
+import { classifyFoodRequest } from "@/lib/ai-classify";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -26,6 +28,7 @@ interface ChatTurn {
 }
 
 export async function POST(request: NextRequest) {
+  const requestId = crypto.randomUUID();
   const user = await verifyRequest(request);
   if (!user) {
     return NextResponse.json(
@@ -69,6 +72,29 @@ export async function POST(request: NextRequest) {
       { error: "bad_request", message: "Ask a cooking question first." },
       { status: 400 },
     );
+  }
+
+  const lastAsk = turns[turns.length - 1].content;
+  const verdict = validateAssistantInput(lastAsk);
+  if (!verdict.ok) {
+    return NextResponse.json(
+      { error: "invalid_input", message: verdict.message, field: verdict.field },
+      { status: 400 },
+    );
+  }
+  if (verdict.review) {
+    const judged = await classifyFoodRequest(lastAsk);
+    if (judged && !judged.valid) {
+      return NextResponse.json(
+        {
+          error: "invalid_input",
+          message:
+            "Chef Pan only takes food and cooking questions. Ask about a dish, an ingredient or a kitchen problem.",
+          field: "messages",
+        },
+        { status: 400 },
+      );
+    }
   }
 
   // Claim after validation, so an empty or malformed ask costs nothing.
@@ -131,8 +157,8 @@ export async function POST(request: NextRequest) {
       const retired =
         res.status === 404 &&
         /no longer available|not found|not supported/i.test(lastDetail);
-      if (!retired && res.status !== 503) break;
-      continue; // retired or overloaded; try the next lane
+      if (!retired && res.status !== 503 && res.status !== 429) break;
+      continue; // retired, overloaded or throttled; try the next lane
     }
 
     const data = await res.json();
@@ -148,11 +174,20 @@ export async function POST(request: NextRequest) {
 
   if (reply) return NextResponse.json({ reply });
 
-  // Provider text stays in the server log; the browser gets a code and a sentence.
-  console.error("[api/assistant] upstream failed", lastStatus, lastDetail.slice(0, 500));
+  // Provider text stays in the server log; the browser gets a code, a sentence
+  // and a request id the cook can quote in a bug report.
+  console.error(
+    `[api/assistant] upstream failed request=${requestId}`,
+    lastStatus,
+    lastDetail.slice(0, 500),
+  );
   if (lastStatus === 503) {
     return NextResponse.json(
-      { error: "upstream_busy", message: "Chef Pan is busy. Ask again in a few seconds." },
+      {
+        error: "upstream_busy",
+        message: "Chef Pan is busy. Ask again in a few seconds.",
+        requestId,
+      },
       { status: 502 },
     );
   }
@@ -160,6 +195,7 @@ export async function POST(request: NextRequest) {
     {
       error: "upstream",
       message: "Chef Pan could not answer just now. Try again in a minute.",
+      requestId,
     },
     { status: 502 },
   );

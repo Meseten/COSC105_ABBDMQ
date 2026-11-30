@@ -50,17 +50,22 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 59 | Low audit items closed: comment updates limited to `body`, both AI routes return short `upstream` codes instead of provider text | Supabase grants, API routes | column privileges read back, chika flow passes | done |
 | 60 | Empty pantry rejected before the quota claim: 400, then an untouched plan counter | `tests/e2e/ai-quota.spec.ts` | 2 specs pass | done |
 | 61 | Route wiring proven under quota pressure: spent plan slot answers 429 before Gemini | `tests/e2e/ai-quota.spec.ts` | 3 specs pass | done |
+| 62 | Notification inbox pages beyond the first 60 without skipping or duplicating rows | `/notifications` | `loadInbox()` `(created_at, id)` cursor, "Load older pings" | done |
+| 63 | Explicit erasure coverage for blocked cooks and follow requests | Settings danger zone | `20261202_account_erasure_coverage.sql` | done |
+| 64 | Public site URL and Turnstile site key ready for local and Vercel builds | `.env.local`, `vercel.json` | secret verified with Cloudflare; hosted CAPTCHA switch still needs dashboard access | done in code, dashboard step pending |
 
 ## Checks run
 
 - `npx tsc --noEmit` passes clean.
 - `npx eslint .` passes with no errors and no warnings.
-- `npm run build` passes, all 30 routes prerender or server-render.
-- `npx playwright test`: the suite covers the two-cook chika flow, the
-  signed-in write path (pantry row, grocery tick, owner post edit), the avatar
-  upload and remove path, email/password sign-in, and the 375 and 768 width
-  specs. The width spec (3 tests) passes after the app-shell change; rerun the
-  whole suite before a release.
+- `npm run build` passes, all 34 routes prerender or server-render.
+- `npx playwright test`: the public suite (33 tests) passes against the dev
+  server, including the AI input gate, signed-out API 401s, board/detail, guest
+  chat and friends gates, CSP, desktop and phone layouts, manifest, release,
+  and security specs. The 11 auth-dependent tests are blocked because the
+  hosted Supabase project has CAPTCHA enabled and headless Chromium cannot mint
+  a Turnstile token; this is an environment blocker, not an app assertion
+  failure.
 - SQL read back from Supabase: `shared_plans.tags`, `shared_plans.view_count`,
   `bump_post_view()`, `pantry_items` and `grocery_checks`, each with row-level
   security policies for select, insert, update and delete.

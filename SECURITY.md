@@ -20,7 +20,7 @@ statement was run.
 |---|---------|----------|--------|
 | S1 | AI routes are open to anyone with the URL | High | Fixed 29 Nov 2026 |
 | S2 | Public photo bucket has no size or MIME limit | High | Fixed 29 Nov 2026 |
-| S3 | Any signed-in cook can insert a notification for anyone, with a spoofed actor | Medium | Fixed 29 Nov 2026 |
+| S3 | Any signed-in cook can insert a notification for anyone, with a spoofed actor | Medium | Fixed 30 Nov 2026 (server triggers) |
 | S4 | View counter is a public definer function with no throttle | Medium | Fixed 29 Nov 2026 |
 | S5 | `plan_likes` has no SELECT policy, so "liked" state never loads | Medium (functional) | Fixed 29 Nov 2026 |
 | S6 | Anonymous visitors can write feedback rows | Medium | Fixed 29 Nov 2026 |
@@ -31,6 +31,7 @@ statement was run.
 | S11 | Comment rows can be re-pointed at another post | Low | Fixed 29 Nov 2026 |
 | S12 | Rate-limit map grows without bound, IP is client-asserted | Low | Fixed 29 Nov 2026 |
 | S13 | Upstream provider error text is echoed to the browser | Low | Fixed 29 Nov 2026 |
+| S14 | The migration history omits the `plan_likes` read policy, follower/report indexes and the board-visibility rule | Low (reproducibility/privacy drift) | Filed 30 Nov 2026; apply `20261201_rls_index_audit.sql` and `20261202_account_erasure_coverage.sql` |
 
 The controls that hold up are listed under "What is already solid". The audit
 found no privilege-escalation path: `profiles.role`, `xp`, `plan_count` and
@@ -42,8 +43,10 @@ view counts cannot be set by hand.
 
 The fixes below went in, each read back after the fact:
 
-- `storage.buckets.coci-photos` now carries `file_size_limit = 8388608` and an
-  `allowed_mime_types` allowlist of JPEG, PNG, WebP and GIF. (S2)
+- `storage.buckets.coci-photos` now carries `file_size_limit = 8388608` and,
+  after the 30 November photo pass, an `allowed_mime_types` allowlist of JPEG,
+  PNG and WebP. GIF was removed when the client moved to canvas-only re-encoding.
+  (S2)
 - `plan_likes_read` lets a cook select their own likes. `tests/e2e/likes.spec.ts`
   signs up, likes a board, reloads, and still finds it liked. (S5)
 - `notifications_insert_any` was replaced by `notifications_insert_own_actor`,
@@ -84,7 +87,28 @@ The fixes below went in, each read back after the fact:
   inline styles. `tests/e2e/csp.spec.ts` keeps the header enforced and nonced.
   (S7)
 
-Still open: S10.
+Still open: S10, the human-solved CAPTCHA check and the hosted password settings described below.
+
+## Applied on 30 November 2026
+
+- `src/lib/ai-input.ts` rejects keyboard mash, non-food text, prompt
+  injection and off-topic asks before the quota claim on `/api/plan`, and the
+  same gate runs on `/api/recipes/import` and in the planner form. The answer
+  is a 422 with a friendly sentence, so a bad request costs no AI slot.
+- New tables `push_subscriptions`, `comment_likes`, `board_collections`,
+  `board_collection_items`, `grocery_trips` and `plan_collaborators` all have
+  RLS enabled. Reads and writes are owner-scoped except comment likes, which
+  are readable because the comments are already public.
+- `shared_plans.hidden_at` plus a trigger on `reports` hides a board after
+  three distinct open reports and restores it when the queue is dismissed.
+  Every board, search, shelf and profile query filters `hidden_at is null`.
+- `rate_limit_claims` and `claim_rate_limit()` give server jobs a shared
+  counter. The function is revoked from `public`, `anon` and `authenticated`
+  and granted only to `service_role`; browser-reachable routes keep the
+  per-account Postgres quota instead of a client-asserted key.
+- Recipe import never fetches the pasted URL. Link-only input is refused with
+  a sentence asking for the recipe text, which removes the SSRF surface a
+  server-side page fetch would add.
 
 ## Findings
 
@@ -122,7 +146,7 @@ That consumes project storage and turns the bucket into a file host.
 ```sql
 update storage.buckets
    set file_size_limit = 8388608,
-       allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif']
+       allowed_mime_types = array['image/jpeg','image/png','image/webp']
  where id = 'coci-photos';
 ```
 
@@ -301,7 +325,7 @@ response body.
 
 ## What is already solid
 
-- **RLS everywhere.** All 14 `public` tables have `rowsecurity = true`.
+- **RLS everywhere.** Every `public` table has `rowsecurity = true`, including `blocked_users` added on 30 November.
 - **No privilege escalation.** `profiles` grants `authenticated` write only on
   `is_private`, `bio`, `default_household`, `default_budget`, `notif_*` and
   `avatar_url`. `role`, `xp`, `plan_count`, `share_count` and `badges` are
@@ -318,7 +342,8 @@ response body.
   path segment to `auth.uid()`.
 - **Secrets stay server-side.** `GEMINI_API_KEY` is referenced only in
   `src/lib/gemini.ts` and the two API routes, `.env.local` is ignored, and only
-  the two Supabase public values use the `NEXT_PUBLIC_` prefix.
+  the two Supabase public values and the Turnstile site key use the
+  `NEXT_PUBLIC_` prefix. The Turnstile secret never enters the repo.
 - **No HTML injection sinks.** The only `dangerouslySetInnerHTML` is the static
   theme bootstrap in `layout.tsx`; model output is rendered as text.
 - **Session handling.** Supabase refresh-token rotation is on, and the client
@@ -326,11 +351,168 @@ response body.
 - **Headers.** `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` and a
   restrictive `Permissions-Policy` are set on every route.
 
+## Applied on 30 November 2026
+
+- **Account erasure (RA 10173).** `delete_my_account()` is still security-definer
+  and caller-scoped, but now removes rows from every user-owned table in
+  dependency order (notifications, blocks, follow requests, follows, likes,
+  reports, saves, collection items, comments, collaborators, chat, grocery data,
+  plans, pantry, recipes, push subscriptions, AI counters, feedback) before
+  deleting the auth user. `20261202_account_erasure_coverage.sql` is filed to
+  add the explicit block and follow-request deletes for tables introduced after
+  the original function. Execute is revoked from `public`/`anon` and granted
+  only to `authenticated`.
+- **Community write caps.** A before-insert trigger counts the caller's rows in
+  the last 24 hours on `shared_plans` (10), `post_comments` (80), `plan_likes`
+  (300) and `comment_likes` (300). It runs security-definer so a direct table
+  call with the anon JWT cannot skip it; the function execute grant is
+  authenticated-only.
+- **Health and error logging.** `/api/health` uses only the public anon key and
+  returns no row data; `/api/client-error` caps payloads at 4 KB, rejects
+  cross-origin posts when an Origin header is present, and rate-limits per
+  instance. Neither endpoint writes to the database or echoes internals.
+- **Boot check.** `src/instrumentation.ts` validates the Gemini, Supabase and
+  site variables before serving production traffic, so a misconfigured deploy
+  fails closed instead of exposing a broken auth or metadata path.
+- **CSP avatar origin.** `img-src` now allows Google account avatars from
+  `https://*.googleusercontent.com`; `connect-src` still excludes Gemini because
+  the model key is used only inside `/api` routes.
+- **Live notifications.** `notifications` was added to the realtime publication.
+  Realtime still applies the table's RLS, and the client filters by its own
+  `user_id`; no other cook's inbox payload is accepted by the channel.
+- **Private-follow gate.** `follows_private_gate` is a restrictive insert policy
+  that rejects a client-written follow of a private profile. `follow_requests`
+  is readable only by requester, target or a moderator, and the accept/decline
+  functions are security-definer and caller-scoped. Accepting inserts the
+  follow and the return bell in one transaction.
+- **Report coverage.** Reports can target a cook or chat line in addition to a
+  post or comment, with a four-way exactly-one check. Partial unique indexes
+  stop duplicate open reports per target, a trigger caps accounts at 20 reports
+  per 24 hours, and `handled_by`/`handled_at` record who resolved a queue item.
+- **Local JWT verification.** `src/lib/api-auth.ts` verifies bearer tokens
+  against the project JWKS with `jose`, rejects unverified email claims, and
+  keeps the anonymous-user distinction. The fallback `/auth/v1/user` lookup is
+  used only when the token carries no email-confirmation claim and is cached
+  for five minutes by token hash.
+- **Shared-device cleanup.** Sign-out, password completion and account erasure
+  clear cached plans, pantry rows, grocery ticks, Chef Pan's session history,
+  search/form memory and the pending sync queue, so a later cook cannot inherit
+  the previous account's local data or replay its writes.
+- **Storage lifecycle.** Avatar replacement removes the prior object after the
+  profile row points at the new one. Board-photo removal/replacement and post
+  deletion remove the old object after the database change succeeds. This is
+  best-effort cleanup, not authorization: bucket read remains public by design,
+  and a failed storage delete is retried only by a later replace/delete.
+- **Save bells.** `notifications_one_save` is unique per
+  `(user_id, actor_id, post_id)` for `kind = 'save'`; a trigger on
+  `board_saves` delete removes the owner's save notification.
+
+## Applied on 30 November 2026 (privacy, bells and blocking batch)
+
+- **Notification inserts are gone from the client.** `notifications_insert_any`
+  was dropped and `INSERT` revoked from `anon` and `authenticated`. Definer
+  triggers on `plan_likes`, `post_comments`, `follows`, `follow_requests` and
+  `board_saves` derive the target and actor, check the target's `notif_*`
+  preferences, skip self-actions, and use partial unique indexes for likes and
+  follows plus a one-hour comment window. Unlike, unfollow, a declined request
+  and unsave delete the matching bell. A forged bell can no longer be created
+  through PostgREST, and the browser's old `notify()` helper is removed.
+- **Blocking.** `blocked_users` has RLS limited to the blocker's own rows.
+  Inserting a block removes follows and pending requests in both directions and
+  deletes old bells between the pair. The feed and leaderboard, comments, chat
+  history and realtime inserts, follow suggestions and the saved shelf filter
+  the blocker's blocked ids; a profile and Settings expose block/unblock.
+- **Chat moderation.** `chat_delete_moderator` lets `is_moderator()` delete a
+  reported chat line; the room shows a remove control to moderators with a
+  confirmation and restores the row if the delete fails.
+- **Photo privacy.** Every client upload is re-encoded through a canvas at up to
+  1600 px, which strips EXIF/GPS; GIF is removed from the client and from the
+  `coci-photos` bucket MIME allowlist (now JPEG, PNG, WebP). Transparent PNGs are
+  flattened onto white before JPEG encoding.
+- **CSP reporting.** The enforced policy sends `report-uri /api/csp-report` and
+  `report-to csp-endpoint`, with `Reporting-Endpoints` on the response. The sink
+  accepts at most 16 KB and logs only the violated directive, disposition and
+  query-stripped origin/path, never raw document URLs.
+- **CAPTCHA.** The signup and sign-in forms render Cloudflare Turnstile when
+  `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is configured and pass `captchaToken` through
+  signup, password sign-in, password reset and magic-link calls. A real site key
+  is set in `.env.local` and `vercel.json`, and the matching secret was verified
+  against Cloudflare's siteverify endpoint. The hosted Supabase CAPTCHA switch
+  is **on**: a direct signup without a token returns `captcha_failed`. What is
+  not proven from this session is that the dashboard holds this exact secret;
+  that needs a human-solved token or dashboard access. Headless Playwright
+  cannot complete the challenge, so auth-dependent specs are blocked here.
+
+## Applied on 30 November 2026 (auth, portability and RLS audit)
+
+- **Complete export.** Settings now downloads the profile, meal plans, pantry
+  items, personal recipes, board posts, comments, both directions of the follow
+  graph, notifications and saved boards. The export checks every query and
+  aborts rather than handing over a partial file when one table fails; this is
+  the RA 10173 portability copy the privacy note promises.
+- **Password lifecycle.** New passwords require at least 8 characters and show
+  a passphrase hint on signup, reset and Settings. After `updateUser({ password })`
+  succeeds, Settings calls `signOut({ scope: "others" })` and says so in the
+  toast, removing sessions that may still hold the old secret.
+- **Leaked-password and email settings.** The code floor is 8; Supabase's own
+  minimum length and **Prevent use of leaked passwords** (HaveIBeenPwned) toggle
+  live under Authentication > Sign In / Providers > Email and need the Pro plan.
+  They are documented in the README but cannot be set from this repository; see
+  *Before release*. **Secure email change** must stay on for the double
+  confirmation flow used by the new Settings email section.
+- **Email change.** Settings calls `updateUser({ email }, { emailRedirectTo: "/auth/callback" })`;
+  Supabase sends a confirmation to the current and new addresses and applies
+  the change only after both are opened. Magic links use the same callback, so
+  an expired or broken link reaches the readable error screen instead of the
+  home page.
+- **Anonymous upgrade.** Signup checks for an existing anonymous session and
+  calls `updateUser({ email, password })` instead of `signUp`, preserving the
+  user id and every row already attached to it. If email confirmation is
+  pending, the UI explains that both inboxes must be opened.
+- **Request ids.** `/api/plan` and `/api/assistant` create a UUID per request,
+  log it with the provider detail, and return the same `requestId` in the 502
+  body so a cook can quote it in a bug report.
+- **RLS/index audit.** Every migration was read end to end. `plan_likes` had
+  INSERT/DELETE policies but no SELECT policy in the files even though the client
+  reads it; `20261201_rls_index_audit.sql` records the own-row SELECT policy and
+  grant. It also adds `follows(following_id, created_at)`,
+  `follows(follower_id, created_at)` and `reports(handled, created_at)` indexes,
+  and replaces the old `shared_plans_read` `using (true)` policy so a `buddies`
+  board is visible only to its owner, a moderator or a follower, and a
+  report-hidden board is hidden from everyone else. Existing
+  `notifications_inbox_idx (user_id, is_read, created_at)` and
+  `post_comments_post_idx (post_id, created_at)` already cover the inbox and
+  comment reads. Notification INSERT remains revoked from `anon` and
+  `authenticated`; the table's `actor_id <> user_id` check and every definer
+  trigger's owner/actor guard independently reject a self-notification.
+
 ## Before release
 
 1. S10 when there is time: a public profile view with only the display columns.
+2. Confirm the Google provider and a custom SMTP sender are enabled in the
+   Supabase dashboard; the README documents both steps.
+3. The Turnstile site key is already in `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the
+   secret is valid. Hosted CAPTCHA is already on, so confirm the dashboard holds
+   this same secret, then complete one human-solved signup, sign-in, reset and
+   magic link. Headless automation cannot pass the challenge, so auth E2E needs
+   a human session or the Turnstile test secret.
+4. Authentication > Sign In / Providers > Email: set minimum password length to
+   **8**, turn on **Prevent use of leaked passwords** (HaveIBeenPwned; Pro plan
+   required), and keep **Secure email change** on. Test that a known breached
+   password is rejected and that changing an email needs both inbox links.
+5. Apply `20261201_rls_index_audit.sql` and
+   `20261202_account_erasure_coverage.sql`, then read back the new
+   `plan_likes_read` policy, the two `follows` indexes,
+   `reports_handled_created_idx` and the `delete_my_account` definition before
+   the next release.
 
 The statements left in this document are written to be reviewed and run one at
 a time in the Supabase SQL editor. The fixes marked applied above are live in
-the project and mirrored in `supabase/migrations/20261129_deployment_hardening.sql`
-as of 29 November 2026.
+the project and mirrored in `supabase/migrations/20261129_deployment_hardening.sql`,
+`20261130_account_erasure.sql` / `20261130_write_rate_limits.sql`, and the
+30 November privacy batch (`20261130_notifications_blocks_moderation.sql`,
+`20261130_notifications_insert_lockdown.sql`,
+`20261130_photo_mime_hardening.sql`), and the auth/export audit
+`20261201_rls_index_audit.sql` and `20261202_account_erasure_coverage.sql`,
+which are filed for application (not applied by this coding session), as of
+30 November 2026.

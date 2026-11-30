@@ -8,10 +8,13 @@ import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
 import { db } from "@/lib/db";
 import { clearPageCache, signOut, useProfile, useSession } from "@/lib/auth";
+import { clearLocalKitchen } from "@/lib/migrate-guest";
 import { setAvatar, clearAvatar } from "@/lib/avatar";
 import Avatar from "@/components/Avatar";
 import { Lock } from "lucide-react";
 import PasswordInput from "@/components/PasswordInput";
+import { disablePush, enablePush, pushConfigured, pushSupported } from "@/lib/push";
+import { loadBlockedCooks, unblockUser, type BlockedCook } from "@/lib/blocks";
 
 /** Reads the current look: stored pick, or system when nothing chose yet. */
 type ThemeChoice = "system" | "light" | "dark";
@@ -50,6 +53,8 @@ export default function SettingsPage() {
   const [savingName, setSavingName] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
+  const [newEmail, setNewEmail] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
@@ -63,9 +68,13 @@ export default function SettingsPage() {
   // the bell
   const [bell, setBell] = useState({ follows: true, likes: true, comments: true, saves: true });
   const [savingBell, setSavingBell] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushOn, setPushOn] = useState(false);
+  const [blockedCooks, setBlockedCooks] = useState<BlockedCook[]>([]);
 
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
   const isAnonSession = session !== undefined && session !== null && session.user.is_anonymous;
+  const signedInId = signedIn ? session?.user?.id ?? null : null;
 
   useEffect(() => {
     if (profile) {
@@ -90,6 +99,20 @@ export default function SettingsPage() {
   useEffect(() => {
     setTheme(readThemeChoice());
   }, []);
+
+  useEffect(() => {
+    if (!signedInId) {
+      setBlockedCooks([]);
+      return;
+    }
+    let alive = true;
+    void loadBlockedCooks(signedInId).then((rows) => {
+      if (alive) setBlockedCooks(rows);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [signedInId]);
 
   if (session === undefined) {
     return (
@@ -263,8 +286,8 @@ export default function SettingsPage() {
   };
 
   const changePassword = async () => {
-    if (newPassword.length < 6) {
-      toast.error("Use at least 6 characters.");
+    if (newPassword.length < 8) {
+      toast.error("Use at least 8 characters.");
       return;
     }
     setSavingPassword(true);
@@ -273,12 +296,50 @@ export default function SettingsPage() {
       if (!sb) throw new Error("Storage not configured.");
       const { error } = await sb.auth.updateUser({ password: newPassword });
       if (error) throw error;
+      // A password change should end sessions that may hold the old secret.
+      const { error: revokeError } = await sb.auth.signOut({ scope: "others" });
       setNewPassword("");
-      toast.success("Password changed. All devices stay signed in.");
+      if (revokeError) {
+        toast.success(
+          "Password changed, but other devices could not be signed out. Use Sessions below.",
+        );
+      } else {
+        toast.success("Password changed. Other devices signed out; this one stays in.");
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not change password.");
     } finally {
       setSavingPassword(false);
+    }
+  };
+
+  const changeEmail = async () => {
+    const next = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
+      toast.error("Type a complete email address.");
+      return;
+    }
+    if (next === (session?.user?.email ?? "").toLowerCase()) {
+      toast.error("That is already the email on this account.");
+      return;
+    }
+    setSavingEmail(true);
+    try {
+      const sb = db();
+      if (!sb) throw new Error("Storage not configured.");
+      // With Supabase's Secure email change on, both the old and new address
+      // receive a confirmation link. The address only changes after both open.
+      const { error } = await sb.auth.updateUser(
+        { email: next },
+        { emailRedirectTo: `${window.location.origin}/auth/callback` },
+      );
+      if (error) throw error;
+      setNewEmail("");
+      toast.success("Confirmation sent to both addresses. Open both links to finish.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not start the email change.");
+    } finally {
+      setSavingEmail(false);
     }
   };
 
@@ -288,17 +349,58 @@ export default function SettingsPage() {
       if (!sb) throw new Error("Storage not configured.");
       const userId = (await sb.auth.getUser()).data.user?.id;
       if (!userId) throw new Error("No signed-in user.");
-      const { data: profileRows } = await sb
-        .from("profiles")
-        .select("*")
-        .eq("id", userId)
-        .maybeSingle();
-      const { data: planRows } = await sb
-        .from("meal_plans")
-        .select("id, title, created_at, pinned, data")
-        .eq("user_id", userId);
+      const [
+        profileResult,
+        plans,
+        pantry,
+        recipes,
+        posts,
+        comments,
+        follows,
+        notifications,
+        shelves,
+      ] = await Promise.all([
+        sb.from("profiles").select("*").eq("id", userId).maybeSingle(),
+        sb.from("meal_plans").select("id, title, created_at, pinned, data").eq("user_id", userId),
+        sb.from("pantry_items").select("id, name, quantity, category, created_at").eq("user_id", userId),
+        sb.from("personal_recipes").select("id, title, minutes, category, ingredients, steps, favorite, created_at").eq("user_id", userId),
+        sb.from("shared_plans").select("id, title, plan, tags, visibility, created_at").eq("user_id", userId),
+        sb.from("post_comments").select("id, post_id, body, created_at").eq("user_id", userId),
+        sb
+          .from("follows")
+          .select("follower_id, following_id, created_at")
+          .or(`follower_id.eq.${userId},following_id.eq.${userId}`),
+        sb
+          .from("notifications")
+          .select("id, kind, actor_id, post_id, is_read, created_at")
+          .eq("user_id", userId),
+        sb.from("board_saves").select("post_id, created_at").eq("user_id", userId),
+      ]);
+      // A portability export must not quietly omit a table just because one
+      // request failed. Report the failure instead of handing over a partial file.
+      if (profileResult.error) throw profileResult.error;
+      for (const result of [plans, pantry, recipes, posts, comments, follows, notifications, shelves]) {
+        if (result.error) throw result.error;
+      }
       const blob = new Blob(
-        [JSON.stringify({ exportedAt: new Date().toISOString(), profile: profileRows, plans: planRows }, null, 2)],
+        [
+          JSON.stringify(
+            {
+              exportedAt: new Date().toISOString(),
+              profile: profileResult.data,
+              plans: plans.data ?? [],
+              pantry: pantry.data ?? [],
+              recipes: recipes.data ?? [],
+              posts: posts.data ?? [],
+              comments: comments.data ?? [],
+              follows: follows.data ?? [],
+              notifications: notifications.data ?? [],
+              savedBoards: shelves.data ?? [],
+            },
+            null,
+            2,
+          ),
+        ],
         { type: "application/json" },
       );
       const url = URL.createObjectURL(blob);
@@ -318,9 +420,24 @@ export default function SettingsPage() {
     try {
       const sb = db();
       if (!sb) throw new Error("Storage not configured.");
+      // Remove uploaded photos before the account row (and its token) goes.
+      const uid = session?.user?.id;
+      if (uid) {
+        try {
+          const { data: files } = await sb.storage.from("coci-photos").list(uid);
+          if (files?.length) {
+            await sb.storage
+              .from("coci-photos")
+              .remove(files.map((file) => `${uid}/${file.name}`));
+          }
+        } catch {
+          // A storage hiccup must not block the erasure request.
+        }
+      }
       const { error } = await sb.rpc("delete_my_account");
       if (error) throw error;
       await sb.auth.signOut();
+      clearLocalKitchen();
       clearPageCache();
       router.push("/");
       toast.success("Account and all data erased.");
@@ -357,6 +474,7 @@ export default function SettingsPage() {
               type="text"
               value={name}
               maxLength={40}
+              autoComplete="nickname"
               onChange={(e) => setName(e.target.value)}
               className="h-11 min-w-0 flex-1 px-3 text-base font-normal"
             />
@@ -383,7 +501,7 @@ export default function SettingsPage() {
                 <input
                   type="file"
                   aria-label="Profile photo"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept="image/jpeg,image/png,image/webp"
                   className="sr-only"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
@@ -439,6 +557,7 @@ export default function SettingsPage() {
             maxLength={200}
             rows={2}
             onChange={(e) => setBio(e.target.value)}
+            autoComplete="off"
             placeholder="Ulam of the week enthusiast, budget cooker."
             className="mt-1 min-h-16 w-full px-3 py-2 text-base font-normal"
           />
@@ -499,6 +618,8 @@ export default function SettingsPage() {
                 type="number"
                 min={1}
                 max={12}
+                inputMode="numeric"
+                autoComplete="off"
                 value={household}
                 onChange={(e) => setHousehold(e.target.value)}
                 placeholder="2"
@@ -512,6 +633,8 @@ export default function SettingsPage() {
                 type="number"
                 min={0}
                 step="0.01"
+                inputMode="decimal"
+                autoComplete="off"
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
                 placeholder="2500"
@@ -568,6 +691,68 @@ export default function SettingsPage() {
         </section>
 
         <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Push notifications</h2>
+          <p className="mt-0.5 text-sm text-mute">
+            Pings for your bell even when coci is closed. The browser asks for
+            permission first, and the endpoint belongs to this device.
+          </p>
+          {!pushConfigured() ? (
+            <p className="mt-3 rounded-xl bg-paper-deep px-3.5 py-3 text-sm text-mute">
+              Push needs a VAPID public key on the server
+              (<code>NEXT_PUBLIC_VAPID_PUBLIC_KEY</code>). Until it is set, the bell
+              stays in-app only.
+            </p>
+          ) : !pushSupported() ? (
+            <p className="mt-3 rounded-xl bg-paper-deep px-3.5 py-3 text-sm text-mute">
+              This browser does not support web push.
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={pushBusy || pushOn}
+                onClick={async () => {
+                  setPushBusy(true);
+                  const result = await enablePush();
+                  setPushBusy(false);
+                  if (result === "ok") {
+                    setPushOn(true);
+                    toast.success("Push is on for this device.");
+                  } else if (result === "denied") {
+                    toast.error("The browser denied notifications.");
+                  } else if (result === "unconfigured") {
+                    toast.error("Push is not configured on this server.");
+                  } else {
+                    toast.error("Could not turn on push.");
+                  }
+                }}
+                className="min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper active:opacity-70 disabled:opacity-60"
+              >
+                {pushOn ? "Push is on" : "Turn on push"}
+              </button>
+              <button
+                type="button"
+                disabled={pushBusy || !pushOn}
+                onClick={async () => {
+                  setPushBusy(true);
+                  const result = await disablePush();
+                  setPushBusy(false);
+                  if (result === "ok") {
+                    setPushOn(false);
+                    toast.success("Push is off for this device.");
+                  } else {
+                    toast.error("Could not turn off push.");
+                  }
+                }}
+                className="min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold active:opacity-70 disabled:opacity-60"
+              >
+                Turn off
+              </button>
+            </div>
+          )}
+        </section>
+
+        <section className="border-t border-line py-5">
           <h2 className="text-base font-bold">Password</h2>
           <label className="mt-3 block text-sm font-bold" htmlFor="new-password">
             New password
@@ -576,19 +761,55 @@ export default function SettingsPage() {
             <PasswordInput
               id="new-password"
               value={newPassword}
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
               onChange={setNewPassword}
-              placeholder="At least 6 characters"
+              placeholder="At least 8 characters"
               className="h-11 min-w-0 flex-1 px-3 pr-10 text-base font-normal"
             />
             <button
               type="button"
               onClick={() => void changePassword()}
-              disabled={savingPassword || newPassword.length < 6}
+              disabled={savingPassword || newPassword.length < 8}
               className="min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-herb disabled:opacity-60"
             >
               Change
+            </button>
+          </div>
+          <p className="mt-1.5 text-xs text-mute">
+            At least 8 characters. A long passphrase is stronger than a short scramble.
+          </p>
+        </section>
+
+        <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Email address</h2>
+          <p className="mt-0.5 text-sm text-mute">
+            Now: <span className="font-bold">{session?.user?.email}</span>
+          </p>
+          <p className="mt-1 text-sm text-mute">
+            Supabase sends a confirmation to both the current and the new address. The
+            change completes only after both links are opened.
+          </p>
+          <label className="mt-3 block text-sm font-bold" htmlFor="new-email">
+            New email
+          </label>
+          <div className="mt-1 flex gap-2">
+            <input
+              id="new-email"
+              type="email"
+              value={newEmail}
+              autoComplete="email"
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="new@example.com"
+              className="h-11 min-w-0 flex-1 px-3 text-base font-normal"
+            />
+            <button
+              type="button"
+              onClick={() => void changeEmail()}
+              disabled={savingEmail || !newEmail.trim()}
+              className="min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-herb disabled:opacity-60"
+            >
+              {savingEmail ? "Sending..." : "Send confirmation"}
             </button>
           </div>
         </section>
@@ -597,7 +818,8 @@ export default function SettingsPage() {
           <h2 className="text-base font-bold">Your data</h2>
           <p className="mt-0.5 text-sm text-mute">
             Your privacy note (Section 8) promises a copy of your data: here it is as
-            one JSON file: profile, plans, pantry settings.
+            one JSON file: profile, plans, pantry, recipes, board posts, comments,
+            follows, notifications and saved boards.
           </p>
           <button
             type="button"
@@ -609,30 +831,94 @@ export default function SettingsPage() {
         </section>
 
         <section className="border-t border-line py-5">
+          <h2 className="text-base font-bold">Blocked cooks</h2>
+          <p className="mt-0.5 text-sm text-mute">
+            Blocked cooks disappear from your community board, comments, chat and follow
+            suggestions. Unblock them here whenever you change your mind.
+          </p>
+          {blockedCooks.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-paper-deep px-3.5 py-3 text-sm text-mute">
+              You have not blocked anyone.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-line border-y border-line">
+              {blockedCooks.map((cook) => (
+                <li key={cook.id} className="flex items-center gap-3 py-2.5">
+                  <Avatar name={cook.display_name} url={cook.avatar_url} size={36} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                    {cook.display_name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!signedInId) return;
+                      try {
+                        await unblockUser(signedInId, cook.id);
+                        setBlockedCooks((rows) => rows.filter((r) => r.id !== cook.id));
+                        toast.success("Unblocked.");
+                      } catch (err) {
+                        toast.error(
+                          err instanceof Error ? err.message : "Could not unblock that cook.",
+                        );
+                      }
+                    }}
+                    className="min-h-9 shrink-0 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors hover:text-herb active:opacity-70"
+                  >
+                    Unblock
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="border-t border-line py-5">
           <h2 className="text-base font-bold">Sessions</h2>
           <p className="mt-0.5 text-sm text-mute">
-            Signed in on a shared computer? End every session on every device.
+            Signed in on a shared computer? Sign out the other devices but keep this one,
+            or end every session including this one.
           </p>
-          <button
-            type="button"
-            onClick={async () => {
-              const sb = db();
-              await sb?.auth.signOut({ scope: "global" });
-              clearPageCache();
-              router.push("/");
-              toast.success("Signed out everywhere.");
-            }}
-            className="mt-3 min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-brake"
-          >
-            Sign out everywhere
-          </button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const sb = db();
+                if (!sb) return;
+                const { error } = await sb.auth.signOut({ scope: "others" });
+                if (error) {
+                  toast.error("Could not sign out the other devices.");
+                  return;
+                }
+                toast.success("Other devices signed out. This one is still in.");
+              }}
+              className="min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-herb"
+            >
+              Sign out other devices
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const sb = db();
+                await sb?.auth.signOut({ scope: "global" });
+                clearLocalKitchen();
+                clearPageCache();
+                router.push("/");
+                toast.success("Signed out everywhere.");
+              }}
+              className="min-h-11 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-brake"
+            >
+              Sign out everywhere
+            </button>
+          </div>
         </section>
 
         <section className="border-t border-line pt-5 pb-12">
           <h2 className="text-base font-bold text-brake">Danger zone</h2>
           <p className="mt-0.5 text-sm text-mute">
-            Deleting your account erases your profile, plans, shared posts, likes and
-            chats immediately. This cannot be undone, so download your data first.
+            Under RA 10173 you may have your data erased. This button does it now:
+            profile, plans, shared posts, comments, likes, saved boards, pantry,
+            recipes, push subscriptions, chats and uploaded photos. It cannot be
+            undone, so download your data first.
           </p>
           {!confirmDelete ? (
             <button

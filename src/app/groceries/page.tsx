@@ -6,8 +6,10 @@ import toast from "react-hot-toast";
 import { ArchiveRestore, CheckCircle2, Circle, Copy, Printer, ShoppingCart } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
-import { loadPlans } from "@/lib/plans";
-import { loadChecks, saveChecks } from "@/lib/grocery";
+import { loadPlans, removeShoppingItem } from "@/lib/plans";
+import { haptic } from "@/lib/haptics";
+import SwipeToDelete from "@/components/SwipeToDelete";
+import { loadChecks, setAllChecks, setCheck } from "@/lib/grocery";
 import { restockPantry } from "@/lib/pantry";
 import { pesos, type SavedPlan } from "@/lib/types";
 
@@ -34,13 +36,26 @@ export default function GroceriesPage() {
   const pickedCount = items.filter((i) => picked.includes(i.itemName)).length;
   const total = items.reduce((acc, i) => acc + i.estimatedCost, 0);
 
+  const removeItem = async (name: string) => {
+    if (!plan) return;
+    const next = await removeShoppingItem(plan, name);
+    setPlans((prev) => prev?.map((p) => (p.id === next.id ? next : p)) ?? null);
+    setPicked((prev) => prev.filter((n) => n !== name));
+    haptic();
+  };
+
   const toggle = (name: string) => {
     if (!ready) return;
-    const next = picked.includes(name)
-      ? picked.filter((n) => n !== name)
-      : [...picked, name];
+    const done = picked.includes(name);
+    const next = done ? picked.filter((n) => n !== name) : [...picked, name];
     setPicked(next);
-    if (planId) void saveChecks(planId, next);
+    if (planId) {
+      void setCheck(planId, name, !done).then((status) => {
+        if (status === "queued") {
+          toast("Tick saved here. The account will catch up when online.");
+        }
+      });
+    }
     if (next.length === items.length && items.length > 0) {
       toast.success("Basket complete. Magluto na!");
     }
@@ -130,6 +145,7 @@ export default function GroceriesPage() {
                     const done = picked.includes(item.itemName);
                     return (
                       <li key={item.itemName}>
+                        <SwipeToDelete onDelete={() => void removeItem(item.itemName)}>
                         <button
                           type="button"
                           aria-pressed={done}
@@ -152,6 +168,7 @@ export default function GroceriesPage() {
                             ~{pesos(item.estimatedCost)}
                           </span>
                         </button>
+                        </SwipeToDelete>
                       </li>
                     );
                   })}
@@ -163,9 +180,9 @@ export default function GroceriesPage() {
                     onClick={() => {
                       if (!planId) return;
                       const all = items.map((i) => i.itemName);
-                      const next = all.every((n) => picked.includes(n)) ? [] : all;
-                      setPicked(next);
-                      void saveChecks(planId, next);
+                      const clearing = all.every((n) => picked.includes(n));
+                      setPicked(clearing ? [] : all);
+                      void setAllChecks(planId, all, !clearing);
                     }}
                     className="min-h-11 rounded-sm border border-line bg-card px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
                   >

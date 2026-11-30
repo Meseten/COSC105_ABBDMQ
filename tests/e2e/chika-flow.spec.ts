@@ -51,7 +51,7 @@ test("two cooks chika, answer, edit, flag", async ({ browser }) => {
   await expect(a.locator("p", { hasText: CHIKA_EDITED }).first()).toBeVisible({ timeout: 10_000 });
 
   // B flags the chika
-  await b.getByRole("button", { name: /Report this comment/ }).first().click();
+  await b.getByRole("button", { name: /Report this chika/ }).first().click();
   await b.getByLabel("Report reason").fill("Dup of the same board story posted twice.");
   await b.getByRole("button", { name: "Send report" }).click();
   await expect(b.getByText("Sent. The stewards will take a look.")).toBeVisible();

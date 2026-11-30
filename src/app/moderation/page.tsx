@@ -8,7 +8,12 @@ import Footer from "@/components/Footer";
 import toast from "react-hot-toast";
 import { ShieldOff } from "lucide-react";
 import { useProfile, useSession } from "@/lib/auth";
-import { loadReports, dismissReport, type ReportRow } from "@/lib/reports";
+import {
+  loadReports,
+  dismissReport,
+  markReportsHandled,
+  type ReportRow,
+} from "@/lib/reports";
 import { deleteSharedPlan } from "@/lib/community";
 import { deleteComment } from "@/lib/comments";
 import { getSignedInUserId } from "@/lib/plans";
@@ -18,6 +23,7 @@ export default function ModerationPage() {
   const { profile } = useProfile();
   const [userId, setUserId] = useState<string | null>(null);
   const [rows, setRows] = useState<ReportRow[] | null>(null);
+  const [handledRows, setHandledRows] = useState<ReportRow[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
@@ -29,7 +35,9 @@ export default function ModerationPage() {
 
   const refresh = useCallback(async () => {
     setRows(null);
-    setRows(await loadReports());
+    const [open, handled] = await Promise.all([loadReports(false), loadReports(true)]);
+    setRows(open);
+    setHandledRows(handled);
   }, []);
 
   useEffect(() => {
@@ -80,8 +88,9 @@ export default function ModerationPage() {
     }).format(new Date(iso));
 
   const dismiss = async (id: string) => {
+    if (!userId) return;
     try {
-      await dismissReport(id);
+      await dismissReport(id, userId);
       void refresh();
       toast.success("Report closed, the post stays up.");
     } catch {
@@ -93,6 +102,7 @@ export default function ModerationPage() {
     if (!userId) return;
     setBusy(id);
     try {
+      await markReportsHandled({ postId }, userId);
       await deleteSharedPlan(postId, userId);
       void refresh();
       toast.success("Board removed with its reports.");
@@ -104,8 +114,10 @@ export default function ModerationPage() {
   };
 
   const removeComment = async (id: string, commentId: string) => {
+    if (!userId) return;
     setBusy(id);
     try {
+      await markReportsHandled({ commentId }, userId);
       await deleteComment(commentId);
       void refresh();
       toast.success("Chika removed with its report.");
@@ -144,7 +156,13 @@ export default function ModerationPage() {
               <li key={r.id} className="index-card p-4">
                 <div className="flex flex-wrap items-center gap-x-2 text-xs text-mute">
                   <span className="font-bold uppercase tracking-wide text-sun-deep">
-                    {r.post_id ? "Board" : "Chika"}
+                    {r.post_id
+                      ? "Board"
+                      : r.comment_id
+                        ? "Chika"
+                        : r.target_user_id
+                          ? "Cook"
+                          : "Chat"}
                   </span>
                   <span>· {r.reporter_name ?? "A cook"}</span>
                   <span>· {when(r.created_at)}</span>
@@ -163,6 +181,22 @@ export default function ModerationPage() {
                 {r.comment_id && (
                   <p className="mt-2 break-words text-sm">
                     {r.comment_body ?? "The chika is gone already."}
+                  </p>
+                )}
+                {r.target_user_id && (
+                  <p className="mt-2 text-sm">
+                    Cook:{" "}
+                    <Link
+                      href={`/cooks/${r.target_user_id}`}
+                      className="font-bold text-herb hover:underline"
+                    >
+                      {r.target_name ?? "Open the profile"}
+                    </Link>
+                  </p>
+                )}
+                {r.chat_message_id && (
+                  <p className="mt-2 break-words text-sm">
+                    {r.chat_body ?? "The chat line is gone already."}
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -197,6 +231,24 @@ export default function ModerationPage() {
               </li>
             ))}
           </ul>
+        )}
+
+        {handledRows && handledRows.length > 0 && (
+          <section className="mt-10">
+            <h2 className="font-display text-xl font-semibold">Recently handled</h2>
+            <ul className="mt-3 space-y-2">
+              {handledRows.map((r) => (
+                <li key={r.id} className="rounded-sm border border-line bg-card px-4 py-3 text-sm">
+                  <p className="font-bold">“{r.reason}”</p>
+                  <p className="mt-1 text-xs text-mute">
+                    {r.reporter_name ?? "A cook"} · {when(r.created_at)} · kept by{" "}
+                    {r.handled_by_name ?? "a steward"}
+                    {r.handled_at ? ` · ${when(r.handled_at)}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </main>
       <Footer />

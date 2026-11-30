@@ -1,17 +1,31 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { ArrowLeft, Carrot, ChefHat, Clock3, Copy, Heart, MessageCircle, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Camera,
+  Carrot,
+  ChefHat,
+  Clock3,
+  Copy,
+  Heart,
+  MessageCircle,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import BackButton from "@/components/BackButton";
 import { PanMascot } from "@/components/ChefDock";
 import { db } from "@/lib/db";
 import { useSession } from "@/lib/auth";
-import { stashPantryHandoff } from "@/lib/plans";
+import { stashRecipeHandoff } from "@/lib/plans";
+import { photoProblem, removePhoto, uploadPhoto } from "@/lib/photos";
 
 interface Recipe {
   id: string;
@@ -21,8 +35,18 @@ interface Recipe {
   ingredients: string[];
   steps: string;
   favorite: boolean;
+  photo_url: string | null;
   created_at: string;
 }
+
+const CATEGORIES = [
+  { code: "any", label: "Everyday" },
+  { code: "quick", label: "Quick & easy" },
+  { code: "veg", label: "Vegetable-forward" },
+  { code: "protein", label: "High protein" },
+  { code: "budget", label: "Budget saver" },
+  { code: "party", label: "Pulutan & parties" },
+];
 
 const COOK_KEY = "pantrypal.cook.v1";
 
@@ -63,6 +87,14 @@ export default function RecipeDetailPage() {
   const router = useRouter();
   const [recipe, setRecipe] = useState<Recipe | null | "missing">(null);
   const [done, setDone] = useState<number[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editMinutes, setEditMinutes] = useState("30");
+  const [editCategory, setEditCategory] = useState("any");
+  const [editIngredients, setEditIngredients] = useState("");
+  const [editSteps, setEditSteps] = useState("");
 
   useEffect(() => {
     if (session === undefined) return;
@@ -79,7 +111,7 @@ export default function RecipeDetailPage() {
       }
       const { data, error } = await sb
         .from("personal_recipes")
-        .select("id, title, minutes, category, ingredients, steps, favorite, created_at")
+        .select("id, title, minutes, category, ingredients, steps, favorite, photo_url, created_at")
         .eq("id", String(params.id))
         .eq("user_id", session.user.id)
         .limit(1);
@@ -140,7 +172,12 @@ export default function RecipeDetailPage() {
     if (!recipe || recipe === "missing") return;
     const sb = db();
     if (!sb) return;
-    await sb.from("personal_recipes").delete().eq("id", recipe.id);
+    const { error } = await sb.from("personal_recipes").delete().eq("id", recipe.id);
+    if (error) {
+      toast.error("Could not remove the recipe.");
+      return;
+    }
+    if (recipe.photo_url) await removePhoto(recipe.photo_url);
     toast.success("Recipe removed.");
     router.push("/recipes");
   };
@@ -158,6 +195,120 @@ export default function RecipeDetailPage() {
     if (error) {
       toast.error("Could not update the favorite.");
       setRecipe({ ...recipe, favorite: recipe.favorite });
+    }
+  };
+
+  const startEdit = () => {
+    if (!recipe || recipe === "missing") return;
+    setEditTitle(recipe.title);
+    setEditMinutes(String(recipe.minutes));
+    setEditCategory(recipe.category);
+    setEditIngredients(recipe.ingredients.join("\n"));
+    setEditSteps(recipe.steps);
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (!recipe || recipe === "missing") return;
+    const title = editTitle.trim();
+    if (title.length < 2) {
+      toast.error("Give the recipe a name first.");
+      return;
+    }
+    const sb = db();
+    if (!sb) return;
+    setSavingEdit(true);
+    try {
+      const ingredients = editIngredients
+        .split(/[,\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 25);
+      const minutes = Math.min(600, Math.max(1, Number(editMinutes) || 30));
+      const { error } = await sb
+        .from("personal_recipes")
+        .update({
+          title: title.slice(0, 80),
+          minutes,
+          category: editCategory,
+          ingredients,
+          steps: editSteps.slice(0, 4000),
+        })
+        .eq("id", recipe.id)
+        .eq("user_id", session?.user?.id ?? "");
+      if (error) throw error;
+      setRecipe({
+        ...recipe,
+        title: title.slice(0, 80),
+        minutes,
+        category: editCategory,
+        ingredients,
+        steps: editSteps.slice(0, 4000),
+      });
+      setEditing(false);
+      toast.success("Recipe updated.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update the recipe.");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const uploadRecipePhoto = async (file: File) => {
+    if (!recipe || recipe === "missing" || !session?.user) return;
+    const problem = photoProblem(file);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      const url = await uploadPhoto(session.user.id, file);
+      const sb = db();
+      if (!sb) {
+        await removePhoto(url);
+        throw new Error("Storage not configured.");
+      }
+      const previous = recipe.photo_url;
+      const { error } = await sb
+        .from("personal_recipes")
+        .update({ photo_url: url })
+        .eq("id", recipe.id)
+        .eq("user_id", session.user.id);
+      if (error) {
+        await removePhoto(url);
+        throw error;
+      }
+      if (previous) await removePhoto(previous);
+      setRecipe({ ...recipe, photo_url: url });
+      toast.success("Photo added to the recipe.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not upload that photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const clearRecipePhoto = async () => {
+    if (!recipe || recipe === "missing" || !recipe.photo_url) return;
+    const sb = db();
+    if (!sb) return;
+    const previous = recipe.photo_url;
+    setPhotoBusy(true);
+    try {
+      const { error } = await sb
+        .from("personal_recipes")
+        .update({ photo_url: null })
+        .eq("id", recipe.id)
+        .eq("user_id", session?.user?.id ?? "");
+      if (error) throw error;
+      setRecipe({ ...recipe, photo_url: null });
+      await removePhoto(previous);
+      toast.success("Recipe photo removed.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not remove the photo.");
+    } finally {
+      setPhotoBusy(false);
     }
   };
 
@@ -222,6 +373,15 @@ export default function RecipeDetailPage() {
           <div className="flex gap-2">
             <button
               type="button"
+              onClick={startEdit}
+              aria-label={`Edit ${recipe.title}`}
+              title="Edit this recipe"
+              className="flex size-10 items-center justify-center rounded-full text-mute transition-colors hover:text-herb"
+            >
+              <Pencil className="size-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 void copyRecipe();
               }}
@@ -259,6 +419,132 @@ export default function RecipeDetailPage() {
           </div>
         </header>
 
+        {recipe.photo_url && (
+          <Image
+            src={recipe.photo_url}
+            alt={`${recipe.title} photo`}
+            width={1200}
+            height={800}
+            sizes="(max-width: 768px) 100vw, 768px"
+            className="mt-4 max-h-80 w-full rounded-sm object-cover"
+          />
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label
+            className={`inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full bg-paper-deep px-4 text-xs font-bold transition-colors hover:text-herb ${
+              photoBusy ? "pointer-events-none opacity-60" : ""
+            }`}
+          >
+            <Camera className="size-4" aria-hidden="true" />
+            {photoBusy ? "Working..." : recipe.photo_url ? "Replace photo" : "Add a photo"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              disabled={photoBusy}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void uploadRecipePhoto(file);
+              }}
+            />
+          </label>
+          {recipe.photo_url && (
+            <button
+              type="button"
+              disabled={photoBusy}
+              onClick={() => void clearRecipePhoto()}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-mute transition-colors hover:text-brake disabled:opacity-60"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+              Remove photo
+            </button>
+          )}
+        </div>
+
+        {editing && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveEdit();
+            }}
+            className="mt-5 flex flex-col gap-3 border-y border-line py-5"
+          >
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <label className="flex flex-1 flex-col gap-1 text-sm font-bold">
+                Recipe name
+                <input
+                  type="text"
+                  value={editTitle}
+                  maxLength={80}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="h-11 px-3 text-base font-normal"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-bold sm:w-36">
+                Cook time (min)
+                <input
+                  type="number"
+                  min={1}
+                  max={600}
+                  value={editMinutes}
+                  onChange={(e) => setEditMinutes(e.target.value)}
+                  className="h-11 px-3 text-base font-normal"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-bold sm:w-52">
+                Category
+                <select
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value)}
+                  className="h-11 px-3 text-base font-normal"
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <label className="flex flex-col gap-1 text-sm font-bold">
+              Ingredients (one per line)
+              <textarea
+                value={editIngredients}
+                onChange={(e) => setEditIngredients(e.target.value)}
+                rows={5}
+                className="px-3 py-2 text-base font-normal"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-bold">
+              How to cook it
+              <textarea
+                value={editSteps}
+                onChange={(e) => setEditSteps(e.target.value)}
+                rows={7}
+                className="px-3 py-2 text-base font-normal"
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="min-h-11 rounded-full bg-brake px-5 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                {savingEdit ? "Saving..." : "Save changes"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="min-h-11 rounded-full border border-line px-5 text-sm font-bold text-mute transition-colors hover:border-herb hover:text-herb"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
         <section className="mt-6 flex flex-col">
           <div className="border-t border-line py-4">
             <h2 className="flex items-center gap-2 text-base font-bold">
@@ -284,13 +570,13 @@ export default function RecipeDetailPage() {
             <button
               type="button"
               onClick={() => {
-                stashPantryHandoff(recipe.ingredients);
-                toast.success("Pantry packed. Writing your plan on the home page.");
+                stashRecipeHandoff(recipe.title, recipe.ingredients);
+                toast.success("Recipe added. Finishing your plan on the home page.");
                 router.push("/");
               }}
               className="min-h-11 rounded-full bg-brake px-5 py-3 text-sm font-bold text-on-brake transition-opacity hover:opacity-90 active:opacity-70"
             >
-              Use this pantry for a plan
+              Plan this recipe
             </button>
             <Link
               href={`/assistant?about=${encodeURIComponent(

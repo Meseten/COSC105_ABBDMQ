@@ -2,6 +2,7 @@ import Link from "next/link";
 import Masthead from "@/components/Masthead";
 import PlannerForm from "@/components/PlannerForm";
 import HomeFeed from "@/components/HomeFeed";
+import FirstRunSheet from "@/components/FirstRunSheet";
 import Footer from "@/components/Footer";
 
 function HowStep({ n, children }: { n: string; children: React.ReactNode }) {
@@ -42,6 +43,8 @@ export default function Home() {
             </Link>
           </div>
         </section>
+
+        <FirstRunSheet />
 
         <section className="mb-10 max-w-2xl">
           <h2 className="sr-only">How it works</h2>

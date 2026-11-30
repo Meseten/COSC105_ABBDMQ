@@ -11,19 +11,25 @@ import {
   loadInbox,
   markAllRead,
   markRead,
+  subscribeToNotifications,
+  unreadCount,
   type NotificationRow,
 } from "@/lib/notifications";
 import { getSignedInUserId } from "@/lib/plans";
 
 const COPY: Record<NotificationRow["kind"], string> = {
   follow: "followed you",
+  follow_request: "asked to follow your kitchen",
+  follow_accept: "accepted your follow request",
   like: "tasted your board",
   comment: "left a chika on your board",
   save: "saved your board to try",
 };
 
 function icon(kind: NotificationRow["kind"]) {
-  if (kind === "follow") return <UserRoundPlus className="size-4" aria-hidden="true" />;
+  if (kind === "follow" || kind === "follow_request" || kind === "follow_accept") {
+    return <UserRoundPlus className="size-4" aria-hidden="true" />;
+  }
   if (kind === "like") return <Heart className="size-4" aria-hidden="true" />;
   if (kind === "comment") return <MessageCircle className="size-4" aria-hidden="true" />;
   return <Bookmark className="size-4" aria-hidden="true" />;
@@ -34,6 +40,10 @@ export default function NotificationsPage() {
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
   const [userId, setUserId] = useState<string | null>(null);
   const [rows, setRows] = useState<NotificationRow[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [unreadTotal, setUnreadTotal] = useState(0);
   const [filter, setFilter] = useState<"all" | "unread">("all");
 
   useEffect(() => {
@@ -43,9 +53,16 @@ export default function NotificationsPage() {
   const refresh = useCallback(async () => {
     if (!userId) {
       setRows([]);
+      setCursor(null);
+      setHasMore(false);
+      setUnreadTotal(0);
       return;
     }
-    setRows(await loadInbox(userId, 60));
+    const [page, total] = await Promise.all([loadInbox(userId, 60), unreadCount(userId)]);
+    setRows(page.rows);
+    setCursor(page.nextCursor);
+    setHasMore(Boolean(page.nextCursor));
+    setUnreadTotal(total);
   }, [userId]);
 
   useEffect(() => {
@@ -53,9 +70,35 @@ export default function NotificationsPage() {
     void refresh();
   }, [session, refresh]);
 
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeToNotifications(userId, () => {
+      void refresh();
+    });
+  }, [userId, refresh]);
+
+  const loadOlder = async () => {
+    if (!userId || !cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await loadInbox(userId, 60, cursor);
+      setRows((current) => {
+        const seen = new Set((current ?? []).map((row) => row.id));
+        return [...(current ?? []), ...page.rows.filter((row) => !seen.has(row.id))];
+      });
+      setCursor(page.nextCursor);
+      setHasMore(Boolean(page.nextCursor));
+    } catch {
+      toast.error("Could not load older pings.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   const read = async (row: NotificationRow) => {
     if (row.is_read) return;
     setRows((cur) => cur?.map((r) => (r.id === row.id ? { ...r, is_read: true } : r)) ?? null);
+    setUnreadTotal((count) => Math.max(0, count - 1));
     try {
       await markRead(row.id);
     } catch {
@@ -68,6 +111,7 @@ export default function NotificationsPage() {
     try {
       await markAllRead(userId);
       setRows((cur) => cur?.map((r) => ({ ...r, is_read: true })) ?? null);
+      setUnreadTotal(0);
       toast.success("Bell cleared.");
     } catch {
       toast.error("Could not clear the bell.");
@@ -96,7 +140,6 @@ export default function NotificationsPage() {
     );
   }
 
-  const unread = rows?.filter((r) => !r.is_read).length ?? 0;
   const shown = (rows ?? []).filter((r) => (filter === "unread" ? !r.is_read : true));
 
   return (
@@ -119,7 +162,7 @@ export default function NotificationsPage() {
             {(
               [
                 ["all", "Everything"],
-                ["unread", `Unread${unread ? ` ${unread}` : ""}`],
+                ["unread", `Unread${unreadTotal ? ` ${unreadTotal}` : ""}`],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -135,7 +178,7 @@ export default function NotificationsPage() {
               </button>
             ))}
           </div>
-          {unread > 0 && (
+          {unreadTotal > 0 && (
             <button
               type="button"
               onClick={() => void clearAll()}
@@ -150,7 +193,7 @@ export default function NotificationsPage() {
           <p className="py-6 text-sm text-mute">
             <span className="simmer">Listening for pings...</span>
           </p>
-        ) : shown.length === 0 ? (
+        ) : shown.length === 0 && !hasMore ? (
           <div className="index-card p-6">
             <p className="font-display text-xl font-semibold">
               {filter === "unread" ? "Nothing unread" : "Quiet so far"}
@@ -158,10 +201,33 @@ export default function NotificationsPage() {
             <p className="mt-2 text-sm text-mute">
               Post a board or follow a cook, and the answers land here.
             </p>
+            {filter === "unread" ? (
+              <button
+                type="button"
+                onClick={() => setFilter("all")}
+                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+              >
+                See all notifications
+              </button>
+            ) : (
+              <Link
+                href="/community"
+                className="mt-4 inline-flex min-h-10 items-center rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+              >
+                Find a board to follow
+              </Link>
+            )}
           </div>
         ) : (
-          <ul className="index-card divide-y divide-line">
-            {shown.map((n) => (
+          <>
+            {shown.length === 0 ? (
+              <div className="index-card p-6">
+                <p className="font-display text-xl font-semibold">No unread on this page</p>
+                <p className="mt-2 text-sm text-mute">Older pings may still be waiting.</p>
+              </div>
+            ) : (
+              <ul className="index-card divide-y divide-line">
+                {shown.map((n) => (
               <li key={n.id}>
                 <Link
                   href={n.post_id ? `/community/${n.post_id}` : `/cooks/${n.actor_id}`}
@@ -197,8 +263,22 @@ export default function NotificationsPage() {
                   )}
                 </Link>
               </li>
-            ))}
-          </ul>
+                ))}
+              </ul>
+            )}
+            {hasMore && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => void loadOlder()}
+                  disabled={loadingMore}
+                  className="min-h-11 rounded-full border border-line px-5 text-sm font-bold transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+                >
+                  {loadingMore ? "Opening older pings..." : "Load older pings"}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
       <Footer />

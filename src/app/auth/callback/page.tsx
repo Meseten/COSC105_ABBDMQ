@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { db } from "@/lib/db";
+import { migrateGuestData } from "@/lib/migrate-guest";
 
 /**
  * Google and magic links land here. Supabase turns the URL into a session,
@@ -48,6 +49,7 @@ export default function AuthCallbackPage() {
       const { data } = await sb.auth.getSession();
       if (!alive) return;
       if (data.session) {
+        await migrateGuestData(data.session.user.id);
         router.replace("/");
         return;
       }

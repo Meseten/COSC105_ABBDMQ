@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { db } from "./db";
+import { clearLocalKitchen, hasGuestData, migrateGuestData } from "./migrate-guest";
 import type { Session, User } from "@supabase/supabase-js";
 
 export interface Profile {
@@ -24,6 +25,7 @@ export interface Profile {
   notif_likes: boolean;
   notif_comments: boolean;
   notif_saves: boolean;
+  onboarded_at: string | null;
 }
 
 /** undefined = loading, null = signed out, Session = signed in. */
@@ -37,11 +39,18 @@ export function useSession(): Session | null | undefined {
       return;
     }
     let alive = true;
+    const carryGuestWork = (next: Session | null) => {
+      if (next && !next.user.is_anonymous && hasGuestData()) {
+        void migrateGuestData(next.user.id);
+      }
+    };
     void sb.auth.getSession().then(({ data }) => {
       if (alive) setSession(data.session);
+      carryGuestWork(data.session);
     });
     const { data: sub } = sb.auth.onAuthStateChange((_event, next) => {
       setSession(next);
+      carryGuestWork(next);
     });
     return () => {
       alive = false;
@@ -99,6 +108,7 @@ function toProfile(row: Record<string, unknown>): Profile {
     notif_likes: row.notif_likes !== false,
     notif_comments: row.notif_comments !== false,
     notif_saves: row.notif_saves !== false,
+    onboarded_at: typeof row.onboarded_at === "string" ? row.onboarded_at : null,
   };
 }
 
@@ -109,7 +119,7 @@ export async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await sb
     .from("profiles")
     .select(
-      "id, display_name, xp, streak_days, last_plan_date, plan_count, share_count, badges, role, bio, is_private, avatar_url, default_household, default_budget, notif_follows, notif_likes, notif_comments, notif_saves",
+      "id, display_name, xp, streak_days, last_plan_date, plan_count, share_count, badges, role, bio, is_private, avatar_url, default_household, default_budget, notif_follows, notif_likes, notif_comments, notif_saves, onboarded_at",
     )
     .eq("id", userId)
     .maybeSingle();
@@ -188,6 +198,8 @@ export function clearPageCache(): void {
 export async function signOut(): Promise<void> {
   const sb = db();
   if (sb) await sb.auth.signOut();
+  // Do not leave the previous cook's shelf or plans on a shared device.
+  clearLocalKitchen();
   clearPageCache();
 }
 

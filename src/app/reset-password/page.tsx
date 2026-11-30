@@ -8,6 +8,7 @@ import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PasswordInput from "@/components/PasswordInput";
 import { db } from "@/lib/db";
+import { clearLocalKitchen } from "@/lib/migrate-guest";
 
 /**
  * Lands here from the recovery email. Supabase turns the link hash into a
@@ -62,13 +63,14 @@ export default function ResetPasswordPage() {
   const save = async () => {
     const sb = db();
     if (!sb) return toast.error("Storage is not configured for this build.");
-    if (password.length < 6) return toast.error("Use at least 6 characters.");
+    if (password.length < 8) return toast.error("Use at least 8 characters.");
     if (password !== confirm) return toast.error("The two passwords do not match.");
     setBusy(true);
     try {
       const { error } = await sb.auth.updateUser({ password });
       if (error) throw error;
       await sb.auth.signOut();
+      clearLocalKitchen();
       toast.success("Password set. Sign in with the new one.");
       router.push("/login");
     } catch (err) {
@@ -103,18 +105,21 @@ export default function ResetPasswordPage() {
               New password
               <PasswordInput
                 required
-                minLength={6}
+                minLength={8}
                 value={password}
                 onChange={setPassword}
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 autoComplete="new-password"
               />
+              <span className="text-xs font-normal text-mute">
+                Use 8 or more characters. A long passphrase is stronger than a short scramble.
+              </span>
             </label>
             <label className="flex flex-col gap-1 text-sm font-bold">
               Type it again
               <PasswordInput
                 required
-                minLength={6}
+                minLength={8}
                 value={confirm}
                 onChange={setConfirm}
                 placeholder="Same characters"

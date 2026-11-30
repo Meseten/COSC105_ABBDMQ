@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { db } from "@/lib/db";
+import { useSession } from "@/lib/auth";
 import type { MealPlanResult } from "@/lib/types";
 import { pesos } from "@/lib/types";
 import Avatar from "@/components/Avatar";
@@ -61,7 +62,15 @@ function remember(term: string): void {
   }
 }
 
+/** `%`, `_` and `\` are literal characters in a user's search, not wildcards. */
+function escapeIlike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 export default function SearchPage() {
+  const session = useSession();
+  const userId =
+    session && !session.user.is_anonymous ? session.user.id : null;
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("all");
   const [boards, setBoards] = useState<BoardHit[] | null>(null);
@@ -99,33 +108,24 @@ export default function SearchPage() {
         }
         return;
       }
-      const [byTitle, byTag, cookRes, recipeRes] = await Promise.all([
-        sb
-          .from("shared_plans")
-          .select("id, title, tags, like_count, created_at, user_id, plan")
-          .ilike("title", `%${term}%`)
-          .order("created_at", { ascending: false })
-          .limit(20),
-        sb
-          .from("shared_plans")
-          .select("id, title, tags, like_count, created_at, user_id, plan")
-          .contains("tags", [term.toLowerCase()])
-          .order("created_at", { ascending: false })
-          .limit(20),
-        sb
-          .from("profiles")
-          .select("id, display_name, xp, plan_count, avatar_url")
-          .ilike("display_name", `%${term}%`)
-          .order("xp", { ascending: false })
-          .limit(12),
-        sb
-          .from("personal_recipes")
-          .select("id, title, minutes, category")
-          .ilike("title", `%${term}%`)
-          .limit(12),
+      const pattern = `%${escapeIlike(term)}%`;
+      const recipeRequest = userId
+        ? sb
+            .from("personal_recipes")
+            .select("id, title, minutes, category")
+            .eq("user_id", userId)
+            .ilike("title", pattern)
+            .limit(12)
+        : Promise.resolve({ data: [] as RecipeHit[], error: null });
+      const [boardRes, cookRes, recipeRes] = await Promise.all([
+        sb.rpc("search_boards", { p_term: term, p_like: pattern }),
+        sb.rpc("search_cooks", { p_term: term, p_like: pattern }),
+        recipeRequest,
       ]);
       if (!alive) return;
-      const posts = [...(byTitle.data ?? []), ...(byTag.data ?? [])] as Record<string, unknown>[];
+      if (boardRes.error) console.error("Board search failed", boardRes.error.message);
+      if (cookRes.error) console.error("Cook search failed", cookRes.error.message);
+      const posts = (boardRes.data ?? []) as Record<string, unknown>[];
       const unique = new Map<string, Record<string, unknown>>();
       for (const p of posts) unique.set(String(p.id), p);
       const ownerIds = [...new Set([...unique.values()].map((p) => String(p.user_id)))];
@@ -157,7 +157,7 @@ export default function SearchPage() {
       alive = false;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, userId]);
 
   const total = (boards?.length ?? 0) + cooks.length + recipes.length;
   const showBoards = tab === "all" || tab === "boards";

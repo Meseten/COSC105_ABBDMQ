@@ -8,7 +8,6 @@ import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { getSignedInUserId } from "@/lib/plans";
 import {
-  BOARD_PAGE_SIZE,
   loadPublicPlans,
   toggleLike,
   type BoardSort,
@@ -16,10 +15,14 @@ import {
 } from "@/lib/community";
 import { BOARD_TAGS } from "@/lib/tags";
 import { db } from "@/lib/db";
+import { loadBlockedIds } from "@/lib/blocks";
 import { useSession } from "@/lib/auth";
 import { Share2, Bookmark, Search, Plus, Users } from "lucide-react";
 import { savedPostIds, saveBoard, unsaveBoard } from "@/lib/saves";
+import { haptic } from "@/lib/haptics";
+import { useSaveData } from "@/lib/use-save-data";
 import { pesos } from "@/lib/types";
+import { shareLink } from "@/lib/share";
 import Avatar from "@/components/Avatar";
 
 interface LeaderRow {
@@ -53,6 +56,7 @@ const chipOn = "bg-herb text-paper";
 const chipOff = "bg-paper-deep text-ink-soft active:opacity-70 hover:text-herb";
 
 export default function CommunityPage() {
+  const saveData = useSaveData();
   const session = useSession();
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
   const [rows, setRows] = useState<PublicPlan[] | null>(null);
@@ -64,18 +68,44 @@ export default function CommunityPage() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<BoardSort>("new");
   const [tag, setTag] = useState("");
-  const [page, setPage] = useState(0);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [board, setBoard] = useState<LeaderRow[]>([]);
   const [burst, setBurst] = useState<{ id: string; key: number } | null>(null);
   const [shelved, setShelved] = useState<Set<string>>(new Set());
+  const [pullDistance, setPullDistance] = useState(0);
+  const [recent, setRecent] = useState<string[]>([]);
   const tapAt = useRef(0);
+  const pullStart = useRef<number | null>(null);
+  const sentinel = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tag");
     if (t) setTag(t);
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem("coci.search.recent") ?? "[]");
+      if (Array.isArray(saved)) {
+        setRecent(saved.filter((s): s is string => typeof s === "string").slice(0, 5));
+      }
+    } catch {
+      // start with an empty history
+    }
   }, []);
+
+  const rememberSearch = (value: string) => {
+    const clean = value.trim();
+    if (clean.length < 2) return;
+    setRecent((cur) => {
+      const next = [clean, ...cur.filter((q) => q.toLowerCase() !== clean.toLowerCase())].slice(0, 5);
+      try {
+        localStorage.setItem("coci.search.recent", JSON.stringify(next));
+      } catch {
+        // history is a convenience, not a requirement
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (session === undefined) return;
@@ -83,12 +113,13 @@ export default function CommunityPage() {
     void getSignedInUserId().then(async (uid) => {
       if (!alive) return;
       setUserId(uid);
-      const list = await loadPublicPlans(uid, 0, sort);
+      const page = await loadPublicPlans(uid, null, sort);
       if (!alive) return;
-      setRows(list);
-      setPage(0);
-      setHasMore(list.length >= BOARD_PAGE_SIZE);
-      setShelved(await savedPostIds(list.map((l) => l.id), uid));
+      setRows(page.rows);
+      setNextCursor(page.nextCursor);
+      setHasMore(Boolean(page.nextCursor));
+      setShelved(await savedPostIds(page.rows.map((l) => l.id), uid));
+      const blocked = await loadBlockedIds(uid);
       const sb = db();
       if (uid) {
         void sb
@@ -109,7 +140,9 @@ export default function CommunityPage() {
           .order("xp", { ascending: false })
           .limit(8)
           .then(({ data }) => {
-            if (alive && data) setBoard(data as LeaderRow[]);
+            if (alive && data) {
+              setBoard((data as LeaderRow[]).filter((cook) => !blocked.has(cook.id)));
+            }
           });
       }
     });
@@ -141,16 +174,18 @@ export default function CommunityPage() {
     ) ?? null;
 
   const loadMore = async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMore || !hasMore || !nextCursor) return;
     setLoadingMore(true);
     try {
-      const next = page + 1;
-      const list = await loadPublicPlans(userId, next, sort);
-      setRows((prev) => [...(prev ?? []), ...list]);
-      setPage(next);
-      setHasMore(list.length >= BOARD_PAGE_SIZE);
+      const page = await loadPublicPlans(userId, nextCursor, sort);
+      setRows((prev) => {
+        const seen = new Set((prev ?? []).map((p) => p.id));
+        return [...(prev ?? []), ...page.rows.filter((p) => !seen.has(p.id))];
+      });
+      setNextCursor(page.nextCursor);
+      setHasMore(Boolean(page.nextCursor));
       const ids = await savedPostIds(
-        list.map((l) => l.id),
+        page.rows.map((l) => l.id),
         userId,
       );
       setShelved((prev) => new Set([...prev, ...ids]));
@@ -158,6 +193,34 @@ export default function CommunityPage() {
       setLoadingMore(false);
     }
   };
+
+  const refreshBoard = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await loadPublicPlans(userId, null, sort);
+      setRows(page.rows);
+      setNextCursor(page.nextCursor);
+      setHasMore(Boolean(page.nextCursor));
+      setShelved(await savedPostIds(page.rows.map((l) => l.id), userId));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  // Infinite scroll: the button stays as the no-observer fallback.
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || !hasMore) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) void loadMore();
+      },
+      { rootMargin: "320px 0px" },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  });
 
   // Two taps inside the window read as "heart it" like the feeds do.
   const tapCard = (plan: PublicPlan) => {
@@ -176,6 +239,7 @@ export default function CommunityPage() {
       toast.error("Sign in to like recipes.");
       return;
     }
+    haptic();
     setRows(
       (prev) =>
         prev?.map((r) =>
@@ -206,7 +270,31 @@ export default function CommunityPage() {
   return (
     <>
       <Masthead />
-      <main id="pp-main" className="mx-auto w-full max-w-xl pb-2">
+      <main
+        id="pp-main"
+        className="mx-auto w-full max-w-xl pb-2"
+        onTouchStart={(e) => {
+          if (window.scrollY === 0) pullStart.current = e.touches[0]?.clientY ?? null;
+        }}
+        onTouchMove={(e) => {
+          if (pullStart.current === null) return;
+          const delta = (e.touches[0]?.clientY ?? 0) - pullStart.current;
+          if (delta > 0) setPullDistance(Math.min(84, delta * 0.5));
+        }}
+        onTouchEnd={() => {
+          if (pullDistance >= 56) void refreshBoard();
+          pullStart.current = null;
+          setPullDistance(0);
+        }}
+      >
+        {pullDistance > 0 && (
+          <p
+            aria-live="polite"
+            className="pointer-events-none fixed top-16 left-1/2 z-20 -translate-x-1/2 rounded-full bg-card px-4 py-1.5 text-xs font-bold text-mute shadow"
+          >
+            {pullDistance >= 56 ? "Release to refresh" : "Pull to refresh"}
+          </p>
+        )}
         {/* Title row: the page name and the two things you do from here. */}
         <section className="flex items-end justify-between gap-3 px-5 pt-5 sm:px-7">
           <div className="min-w-0">
@@ -245,10 +333,46 @@ export default function CommunityPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") rememberSearch(query);
+            }}
+            onBlur={() => rememberSearch(query)}
             placeholder="Search cooks, dishes, tags"
             aria-label="Search the community board"
             className="h-11 w-full rounded-full border-0 bg-paper-deep pr-4 pl-10 text-sm"
           />
+        </div>
+
+        {!query.trim() && recent.length > 0 && (
+          <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-5 sm:px-7">
+            <span className="shrink-0 self-center text-[11px] font-bold text-mute">
+              Recent
+            </span>
+            {recent.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => setQuery(q)}
+                className="min-h-8 shrink-0 rounded-full bg-paper-deep px-3 text-xs font-bold text-ink-soft active:opacity-70"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-5 sm:px-7">
+          <span className="shrink-0 self-center text-[11px] font-bold text-mute">Try</span>
+          {BOARD_TAGS.slice(0, 6).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTag(t)}
+              className="min-h-8 shrink-0 rounded-full px-3 text-xs font-bold text-herb active:bg-paper-deep"
+            >
+              #{t}
+            </button>
+          ))}
         </div>
 
         {/* Sort chips. */}
@@ -452,7 +576,12 @@ export default function CommunityPage() {
                       alt={`Photo of ${plan.title}`}
                       width={900}
                       height={600}
-                      sizes="(max-width: 640px) 100vw, 576px"
+                      sizes={
+                        saveData
+                          ? "(max-width: 640px) 50vw, 288px"
+                          : "(max-width: 640px) 100vw, 576px"
+                      }
+                      loading="lazy"
                       className="h-64 w-full object-cover sm:rounded-xl"
                     />
                   </div>
@@ -489,11 +618,14 @@ export default function CommunityPage() {
                     type="button"
                     aria-label={`Share the link to ${plan.title}`}
                     title="Copy the link"
-                    onClick={() => {
-                      navigator.clipboard
-                        .writeText(`${window.location.origin}/community/${plan.id}`)
-                        .then(() => toast.success("Link copied. Pass it around."))
-                        .catch(() => toast.error("The browser blocked the copy."));
+                    onClick={async () => {
+                      const result = await shareLink({
+                        title: plan.title,
+                        text: `A meal plan from coci: ${plan.title}`,
+                        url: `${window.location.origin}/community/${plan.id}`,
+                      });
+                      if (result === "copied") toast.success("Link copied. Pass it around.");
+                      if (result === "blocked") toast.error("The browser blocked sharing.");
                     }}
                     className="flex size-10 items-center justify-center rounded-lg text-ink-soft transition-colors active:bg-paper-deep hover:text-herb"
                   >
@@ -511,6 +643,7 @@ export default function CommunityPage() {
                           else next.add(plan.id);
                           return next;
                         });
+                        haptic();
                         try {
                           if (was) await unsaveBoard(plan.id, userId);
                           else await saveBoard(plan, userId);
@@ -550,7 +683,7 @@ export default function CommunityPage() {
         )}
 
         {shown && shown.length > 0 && hasMore && (
-          <div className="flex justify-center px-5 py-5">
+          <div ref={sentinel} className="flex justify-center px-5 py-5">
             <button
               type="button"
               onClick={() => void loadMore()}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { Share2 } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PlanView from "@/components/PlanView";
@@ -23,6 +24,8 @@ import PostComments from "@/components/PostComments";
 import ReportButton from "@/components/ReportButton";
 import Avatar from "@/components/Avatar";
 import { saveBoard, unsaveBoard, savedPostIds } from "@/lib/saves";
+import { shareLink } from "@/lib/share";
+import { haptic } from "@/lib/haptics";
 
 export default function SharedPlanPage() {
   const params = useParams<{ id: string }>();
@@ -80,6 +83,7 @@ export default function SharedPlanPage() {
       toast.error("Sign in to like recipes.");
       return;
     }
+    haptic();
     setPlan({ ...plan, liked: !plan.liked, like_count: plan.like_count + (plan.liked ? -1 : 1) });
     try {
       await toggleLike(plan.id, userId, plan.liked);
@@ -163,11 +167,28 @@ export default function SharedPlanPage() {
                 width={1200}
                 height={640}
                 sizes="(max-width: 768px) 100vw, 768px"
+                loading="lazy"
                 className="mt-3 block max-h-80 w-full rounded-sm object-cover"
               />
             )}
 
             <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const result = await shareLink({
+                    title: plan.title,
+                    text: `A meal plan from coci: ${plan.title}`,
+                    url: window.location.href,
+                  });
+                  if (result === "copied") toast.success("Link copied. Pass it around.");
+                  if (result === "blocked") toast.error("The browser blocked sharing.");
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-line px-4 py-2 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+              >
+                <Share2 className="size-4" aria-hidden="true" />
+                Share
+              </button>
               {userId === plan.user_id && (
                 <button
                   type="button"
@@ -182,6 +203,7 @@ export default function SharedPlanPage() {
                   type="button"
                   onClick={async () => {
                     if (!confirm("Remove this post from the community board?")) return;
+                    haptic();
                     await deleteSharedPlan(plan.id, userId!);
                     toast.success("Post removed.");
                     router.push("/community");
@@ -197,8 +219,12 @@ export default function SharedPlanPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    await savePlan(plan.plan);
-                    toast.success("Copied to your kitchen.");
+                    const saved = await savePlan(plan.plan);
+                    if (saved.syncStatus === "queued") {
+                      toast("Copied on this device. It will sync when the connection returns.");
+                    } else {
+                      toast.success("Copied to your kitchen.");
+                    }
                   }}
                   className="min-h-10 rounded-sm border border-herb px-4 py-2 text-sm font-bold text-herb transition-colors hover:bg-herb hover:text-paper"
                 >

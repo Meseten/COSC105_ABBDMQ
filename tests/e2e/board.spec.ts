@@ -15,7 +15,8 @@ test("a board card renders title and cook", async ({ page }) => {
 test("the plan detail shows the day plan and budget", async ({ page }) => {
   await page.goto("/community");
   await openFirstBoard(page);
-  await expect(page.getByText(/Your .*day plan/)).toBeVisible();
+  // The detail route compiles on first visit in dev; give it room.
+  await expect(page.getByText(/Your .*day plan/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/1,430/).first()).toBeVisible();
 });
 

@@ -23,7 +23,7 @@ test("a cook can switch lists, follow and unfollow", async ({ browser }) => {
   await expect(page.getByRole("heading", { name: "Your comares" })).toBeVisible({
     timeout: 20_000,
   });
-  await expect(page.getByRole("tab")).toHaveCount(3);
+  await expect(page.getByRole("tab")).toHaveCount(4);
 
   const follow = page.getByRole("button", { name: /^Follow / }).first();
   await expect(follow).toBeVisible({ timeout: 30_000 });

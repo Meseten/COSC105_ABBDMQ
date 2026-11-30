@@ -8,11 +8,13 @@ import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
 import Avatar from "@/components/Avatar";
 import KitchenStats from "@/components/KitchenStats";
+import WeeklyRecap from "@/components/WeeklyRecap";
 import { signOut, useProfile, useSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { loadCrewCounts } from "@/lib/social";
 import { loadPlans } from "@/lib/plans";
 import type { SavedPlan } from "@/lib/types";
+import { useSaveData } from "@/lib/use-save-data";
 import { useEffect, useState } from "react";
 import {
   Check,
@@ -48,6 +50,7 @@ interface ProfilePost {
 }
 
 export default function ProfilePage() {
+  const saveData = useSaveData();
   const session = useSession();
   const { profile } = useProfile();
   const router = useRouter();
@@ -89,6 +92,7 @@ export default function ProfilePage() {
       .from("shared_plans")
       .select("id, title, photo_url, like_count")
       .eq("user_id", profile.id)
+      .is("hidden_at", null)
       .order("created_at", { ascending: false })
       .limit(30)
       .then(({ data }) => {
@@ -251,6 +255,13 @@ export default function ProfilePage() {
           </div>
         </section>
 
+        <WeeklyRecap
+          xp={profile.xp}
+          streak={profile.streak_days}
+          plans={profile.plan_count}
+          shared={profile.share_count}
+        />
+
         {/* The grid: every board this cook shared, three across like a feed. */}
         <section className="mt-4 border-t border-line">
           <h2 className="flex items-baseline justify-between px-5 pt-3 text-sm font-bold sm:px-7">
@@ -289,7 +300,12 @@ export default function ProfilePage() {
                         src={post.photo_url}
                         alt={post.title}
                         fill
-                        sizes="(max-width: 640px) 33vw, 192px"
+                        sizes={
+                          saveData
+                            ? "(max-width: 640px) 20vw, 96px"
+                            : "(max-width: 640px) 33vw, 192px"
+                        }
+                        loading="lazy"
                         className="object-cover"
                       />
                     ) : (

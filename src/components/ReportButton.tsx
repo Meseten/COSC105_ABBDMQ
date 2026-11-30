@@ -6,21 +6,35 @@ import { Flag } from "lucide-react";
 import { addReport } from "@/lib/reports";
 import { getSignedInUserId } from "@/lib/plans";
 
+const NOUN = {
+  post: "board",
+  comment: "chika",
+  user: "cook",
+  chat: "chat message",
+} as const;
+
 export default function ReportButton({
   kind,
   id,
+  reporterId,
 }: {
-  kind: "post" | "comment";
+  kind: "post" | "comment" | "user" | "chat";
   id: string;
+  reporterId?: string | null;
 }) {
-  const [userId, setUserId] = useState<string | null>(null);
+  const noun = NOUN[kind];
+  const [userId, setUserId] = useState<string | null>(reporterId ?? null);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
+    if (reporterId !== undefined) {
+      setUserId(reporterId);
+      return;
+    }
     void getSignedInUserId().then(setUserId);
-  }, []);
+  }, [reporterId]);
 
   const send = async () => {
     if (!userId || sending) return;
@@ -30,6 +44,8 @@ export default function ReportButton({
         reporterId: userId,
         postId: kind === "post" ? id : null,
         commentId: kind === "comment" ? id : null,
+        targetUserId: kind === "user" ? id : null,
+        chatMessageId: kind === "chat" ? id : null,
         reason,
       });
       setOpen(false);
@@ -46,8 +62,8 @@ export default function ReportButton({
     <>
       <button
         type="button"
-        aria-label={`Report this ${kind}`}
-        title={`Report this ${kind}`}
+        aria-label={`Report this ${noun}`}
+        title={`Report this ${noun}`}
         onClick={(e) => {
           e.stopPropagation();
           if (!userId) {
@@ -65,7 +81,7 @@ export default function ReportButton({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Report this ${kind}`}
+          aria-label={`Report this ${noun}`}
           className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/40 p-5"
           onClick={() => setOpen(false)}
         >
@@ -74,7 +90,7 @@ export default function ReportButton({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="font-display text-lg font-semibold">
-              Report this {kind}
+              Report this {noun}
             </h3>
             <p className="mt-1 text-xs text-mute">
               Broken, mean, or copied wrong. Tell the stewards in one short line.

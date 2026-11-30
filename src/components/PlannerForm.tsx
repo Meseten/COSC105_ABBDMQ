@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import PlanView from "./PlanView";
-import { pullPantryHandoff, savePlan } from "@/lib/plans";
+import { pullPantryHandoff, pullRecipeHandoff, savePlan } from "@/lib/plans";
 import { authHeaders } from "@/lib/api";
+import { validatePlanInput } from "@/lib/ai-input";
 import { useSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { MealPlanResult, PlanApiError } from "@/lib/types";
@@ -123,6 +124,8 @@ function TagField({
           }
         }}
         onBlur={() => commit(input)}
+        enterKeyHint="done"
+        autoComplete="off"
         className="h-11 w-full px-3 text-base"
       />
     </div>
@@ -183,13 +186,18 @@ export default function PlannerForm() {
   const [cuisine, setCuisine] = useState("Any");
   const [notes, setNotes] = useState("");
   const [booted, setBooted] = useState(false);
+  const bootedRef = useRef(false);
 
   // Remembered pantry + settings greet you; a stashed recipe hand-off wins.
   useEffect(() => {
-    if (booted) return;
-    const handoff = pullPantryHandoff();
+    // React StrictMode runs mount effects twice in development; the handoff
+    // key is one-shot, so guard it before the first pull consumes it.
+    if (bootedRef.current) return;
+    bootedRef.current = true;
+    const recipeHandoff = pullRecipeHandoff();
+    const handoff = recipeHandoff ? null : pullPantryHandoff();
     const memory = loadMemory();
-    if (memory && handoff === null) {
+    if (memory && handoff === null && recipeHandoff === null) {
       setIngredients(memory.ingredients);
       setAvoid(memory.avoid);
       setServings(memory.servings);
@@ -199,7 +207,11 @@ export default function PlannerForm() {
       setCuisine(memory.cuisine);
       setNotes(memory.notes);
     }
-    if (handoff !== null) {
+    if (recipeHandoff) {
+      setIngredients(recipeHandoff.ingredients);
+      setNotes(`Cook ${recipeHandoff.title} this week.`);
+      toast.success(`${recipeHandoff.title} is in the planner. Set the days and generate.`);
+    } else if (handoff !== null) {
       setIngredients(handoff);
       toast.success("Pantry packed from your recipe. Tune the numbers below.");
     }
@@ -258,13 +270,33 @@ export default function PlannerForm() {
       return;
     }
 
+    // Same gate as the server, run here first so a typo never costs a round
+    // trip or an AI slot.
+    const verdict = validatePlanInput({
+      ingredients,
+      avoid,
+      notes,
+      diet: diet === "None" ? "" : diet,
+      cuisine: cuisine === "Any" ? "" : cuisine,
+    });
+    if (!verdict.ok) {
+      setStatus("error");
+      setErrorText(verdict.message);
+      return;
+    }
+
     setStatus("loading");
     setErrorText("");
     setPlan(null);
+    // The server allows 60s to generate; give it a little room, then stop the
+    // request instead of leaving the form simmering forever.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 70_000);
     try {
       const res = await fetch("/api/plan", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        signal: controller.signal,
         body: JSON.stringify({
           ingredients,
           avoid,
@@ -288,10 +320,14 @@ export default function PlannerForm() {
     } catch {
       setStatus("error");
       setErrorText(
-        navigator.onLine
-          ? "The plan request failed. Check your connection and try again."
-          : "You are offline. Reconnect to make a new plan, or open your Kitchen where saved plans still work.",
+        controller.signal.aborted
+          ? "The kitchen took too long to answer. Check your connection and try again."
+          : navigator.onLine
+            ? "The plan request failed. Check your connection and try again."
+            : "You are offline. Reconnect to make a new plan, or open your Kitchen where saved plans still work.",
       );
+    } finally {
+      clearTimeout(timeout);
     }
   };
 
@@ -299,8 +335,11 @@ export default function PlannerForm() {
     if (!plan) return;
     try {
       const saved = await savePlan(plan);
-      toast.success("Saved to your kitchen board.");
-      if (!saved) return;
+      if (saved.syncStatus === "queued") {
+        toast("Saved on this device. It will sync when the connection returns.");
+      } else {
+        toast.success("Saved to your kitchen board.");
+      }
     } catch {
       toast.error("Could not save the plan.");
     }
@@ -310,7 +349,7 @@ export default function PlannerForm() {
   const loadingLine = LOADING_LINES[Math.min(LOADING_LINES.length - 1, (days + 1) % LOADING_LINES.length)];
 
   return (
-    <div>
+    <div id="planner">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -351,6 +390,8 @@ export default function PlannerForm() {
               type="number"
               min="1"
               max="12"
+              inputMode="numeric"
+              autoComplete="off"
               value={servings}
               onChange={(e) => setServings(Number(e.target.value))}
               className="h-11 w-full px-3 text-base"
@@ -383,6 +424,8 @@ export default function PlannerForm() {
               type="number"
               min="0"
               step="10"
+              inputMode="decimal"
+              autoComplete="off"
               value={budgetAmount}
               onChange={(e) => setBudgetAmount(e.target.value)}
               placeholder="500"
@@ -448,6 +491,7 @@ export default function PlannerForm() {
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
+            autoComplete="off"
             placeholder="e.g. we share lunch with a neighbor, kids hate leftovers two days in a row, there is a rice cooker but no oven"
             className="w-full px-3 py-2 text-base sm:max-w-xl"
           />

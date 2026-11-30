@@ -4,18 +4,21 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import toast from "react-hot-toast";
-import { CornerDownRight, Pencil, Trash2, X } from "lucide-react";
+import { CornerDownRight, Heart, Pencil, Trash2, X } from "lucide-react";
 import {
   addComment,
   deleteComment,
+  loadCommentLikes,
   loadComments,
+  toggleCommentLike,
   updateComment,
   type CommentRow,
 } from "@/lib/comments";
 import { useSession } from "@/lib/auth";
-import { getSignedInUserId } from "@/lib/plans";
 import { photoProblem, uploadPhoto } from "@/lib/photos";
 import ReportButton from "./ReportButton";
+import { haptic } from "@/lib/haptics";
+import { showUndo } from "@/lib/undo";
 import Avatar from "./Avatar";
 
 function ChikaCard({
@@ -24,16 +27,20 @@ function ChikaCard({
   parentName,
   onReply,
   onEdited,
-  onDeleted,
+  onRemove,
   indent,
+  liked,
+  onLike,
 }: {
   c: CommentRow;
   userId: string | null;
   parentName?: string | null;
   onReply: (c: CommentRow) => void;
   onEdited: () => void;
-  onDeleted: () => void;
+  onRemove: (c: CommentRow) => void;
   indent?: boolean;
+  liked: boolean;
+  onLike: () => void;
 }) {
   const mine = userId === c.user_id;
   const when = new Intl.DateTimeFormat("en-PH", {
@@ -132,12 +139,30 @@ function ChikaCard({
                 width={480}
                 height={360}
                 sizes="(max-width: 640px) 100vw, 320px"
+                loading="lazy"
                 className="mt-1.5 h-auto max-h-56 w-full max-w-xs rounded-sm object-cover"
               />
             )}
           </>
         )}
       </div>
+      <button
+        type="button"
+        onClick={onLike}
+        aria-pressed={liked}
+        aria-label={liked ? "Take back the heart" : "Heart this chika"}
+        title={liked ? "Take back the heart" : "Heart this chika"}
+        className={`flex min-h-8 shrink-0 items-center gap-0.5 rounded-sm px-1 text-[11px] font-bold transition-colors ${
+          liked ? "text-brake" : "text-mute hover:text-brake"
+        }`}
+      >
+        <Heart
+          className="size-3.5"
+          aria-hidden="true"
+          fill={liked ? "currentColor" : "none"}
+        />
+        {c.like_count > 0 ? c.like_count : ""}
+      </button>
       {!mine && userId && <ReportButton kind="comment" id={c.id} />}
       {editable && !editing && (
         <button
@@ -166,15 +191,7 @@ function ChikaCard({
           type="button"
           aria-label="Delete this chika"
           title="Delete this chika"
-          onClick={async () => {
-            try {
-              await deleteComment(c.id);
-              onDeleted();
-              toast.success("Taken back.");
-            } catch {
-              toast.error("Could not take that back.");
-            }
-          }}
+          onClick={() => onRemove(c)}
           className="flex size-9 shrink-0 items-center justify-center rounded-sm text-mute transition-colors hover:bg-brake hover:text-on-brake"
         >
           <Trash2 className="size-4" aria-hidden="true" />
@@ -189,19 +206,63 @@ export default function PostComments({ postId }: { postId: string }) {
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
   const [userId, setUserId] = useState<string | null>(null);
   const [rows, setRows] = useState<CommentRow[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [draft, setDraft] = useState("");
   const [replyingTo, setReplyingTo] = useState<CommentRow | null>(null);
   const [sending, setSending] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    void getSignedInUserId().then(setUserId);
-  }, []);
+    if (session === undefined) return;
+    if (!session || session.user.is_anonymous) {
+      setUserId(null);
+      return;
+    }
+    setUserId(session.user.id);
+  }, [session]);
 
   const refresh = useCallback(async () => {
-    setRows(await loadComments(postId));
-  }, [postId]);
+    const page = await loadComments(postId, null, 20, userId);
+    setRows(page.rows);
+    setNextCursor(page.nextCursor);
+    if (userId) setLikedComments(await loadCommentLikes(postId, userId));
+  }, [postId, userId]);
+
+  const loadEarlier = async () => {
+    if (!nextCursor || loadingEarlier) return;
+    setLoadingEarlier(true);
+    try {
+      const page = await loadComments(postId, nextCursor, 20, userId);
+      setRows((cur) => [...page.rows, ...(cur ?? [])]);
+      setNextCursor(page.nextCursor);
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
+
+  const removeWithUndo = (c: CommentRow) => {
+    const previous = rows;
+    setRows((cur) =>
+      cur?.filter((r) => r.id !== c.id && r.parent_comment_id !== c.id) ?? null,
+    );
+    showUndo(
+      "Chika removed.",
+      () => setRows(previous),
+      async () => {
+        try {
+          await deleteComment(c.id);
+          toast.success("Taken back.");
+        } catch {
+          toast.error("Could not take that back.");
+          setRows(previous);
+          void refresh();
+        }
+      },
+    );
+  };
 
   useEffect(() => {
     void refresh();
@@ -209,6 +270,27 @@ export default function PostComments({ postId }: { postId: string }) {
 
   const nameOf = (id: string | null) =>
     id ? (rows?.find((r) => r.id === id)?.cook_name ?? "a cook") : null;
+
+  const heart = async (commentId: string, liked: boolean) => {
+    if (!userId) {
+      toast.error("Sign in to heart a chika.");
+      return;
+    }
+    haptic();
+    setLikedComments((cur) => {
+      const next = new Set(cur);
+      if (liked) next.delete(commentId);
+      else next.add(commentId);
+      return next;
+    });
+    try {
+      await toggleCommentLike(commentId, userId, liked);
+      void refresh();
+    } catch {
+      toast.error("Could not keep that heart.");
+      void refresh();
+    }
+  };
 
   const tops = (rows ?? []).filter((r) => !r.parent_comment_id);
   const repliesOf = (id: string) => (rows ?? []).filter((r) => r.parent_comment_id === id);
@@ -256,6 +338,17 @@ export default function PostComments({ postId }: { postId: string }) {
         Chika {rows ? `(${rows.length})` : ""}
       </h2>
 
+      {nextCursor && (
+        <button
+          type="button"
+          onClick={() => void loadEarlier()}
+          disabled={loadingEarlier}
+          className="mt-3 min-h-9 rounded-sm border border-line px-3 text-xs font-bold text-mute transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+        >
+          {loadingEarlier ? "Fetching earlier chika..." : "Load earlier chika"}
+        </button>
+      )}
+
       {rows !== null && tops.length > 0 && (
         <ul className="mt-3 space-y-2">
           {tops.map((c) => (
@@ -265,7 +358,9 @@ export default function PostComments({ postId }: { postId: string }) {
                 userId={userId}
                 onReply={(target) => setReplyingTo(target)}
                 onEdited={() => void refresh()}
-                onDeleted={() => void refresh()}
+                onRemove={removeWithUndo}
+                liked={likedComments.has(c.id)}
+                onLike={() => void heart(c.id, likedComments.has(c.id))}
               />
               {repliesOf(c.id).length > 0 && (
                 <ul className="mt-2 space-y-2">
@@ -277,7 +372,9 @@ export default function PostComments({ postId }: { postId: string }) {
                       parentName={nameOf(r.parent_comment_id)}
                       onReply={(target) => setReplyingTo(target)}
                       onEdited={() => void refresh()}
-                      onDeleted={() => void refresh()}
+                      onRemove={removeWithUndo}
+                      liked={likedComments.has(r.id)}
+                      onLike={() => void heart(r.id, likedComments.has(r.id))}
                       indent
                     />
                   ))}
@@ -340,7 +437,7 @@ export default function PostComments({ postId }: { postId: string }) {
           >
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
+              accept="image/jpeg,image/png,image/webp"
               className="sr-only"
               aria-label="Attach a photo"
               onChange={(e) => pickPhoto(e.target.files?.[0] ?? null)}

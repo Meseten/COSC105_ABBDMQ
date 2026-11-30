@@ -5,11 +5,15 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { db, providerEnabled } from "@/lib/db";
+import { clearLocalKitchen, migrateGuestData } from "@/lib/migrate-guest";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PasswordInput from "@/components/PasswordInput";
+import Turnstile from "@/components/Turnstile";
 
 type Mode = "signin" | "signup";
+
+const CAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,6 +24,20 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
   const [googleOff, setGoogleOff] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaNonce, setCaptchaNonce] = useState(0);
+
+  const resetCaptcha = () => {
+    setCaptchaToken("");
+    setCaptchaNonce((n) => n + 1);
+  };
+
+  const humanCheckReady = (): boolean => {
+    if (!CAPTCHA_SITE_KEY) return true;
+    if (captchaToken) return true;
+    toast.error("Finish the human check first.");
+    return false;
+  };
 
   const go = () => {
     toast.success(
@@ -35,26 +53,70 @@ export default function LoginPage() {
       toast.error("Storage is not configured for this build.");
       return;
     }
+    if (!humanCheckReady()) return;
+    if (mode === "signup" && password.length < 8) {
+      toast.error("Use at least 8 characters for a new password.");
+      return;
+    }
     setBusy(true);
     try {
+      const { data: currentBefore } = await sb.auth.getSession();
+      if (currentBefore.session && !currentBefore.session.user.is_anonymous) {
+        // Do not carry one cook's cached shelf into another account.
+        clearLocalKitchen();
+      }
       if (mode === "signin") {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      } else {
-        // An existing anonymous session gets upgraded so the kitchen carries over.
-        const { data: current } = await sb.auth.getSession();
-        if (current.session && !current.session.user.is_anonymous) {
-          await sb.auth.signOut();
-        }
-        const { error } = await sb.auth.signUp({
+        const { data, error } = await sb.auth.signInWithPassword({
           email,
           password,
-          options: { data: { display_name: nickname.trim() || undefined } },
+          options: { captchaToken: captchaToken || undefined },
         });
         if (error) throw error;
+        if (data.session?.user) await migrateGuestData(data.session.user.id);
+      } else {
+        // An existing anonymous session becomes a permanent account through
+        // updateUser, which keeps the same user id and every row already owned
+        // by that session. signUp would create a second, empty identity.
+        const existing = currentBefore.session;
+        if (existing?.user.is_anonymous) {
+          const { data, error } = await sb.auth.updateUser(
+            {
+              email,
+              password,
+              data: { display_name: nickname.trim() || undefined },
+            },
+            { emailRedirectTo: `${window.location.origin}/auth/callback` },
+          );
+          if (error) throw error;
+          if (data.user) await migrateGuestData(data.user.id);
+          const { data: after } = await sb.auth.getSession();
+          if (after.session && !after.session.user.is_anonymous) {
+            go();
+          } else {
+            toast.success(
+              "Check your inbox to confirm the address, then sign in with the new account.",
+            );
+          }
+          return;
+        }
+        if (existing) {
+          await sb.auth.signOut();
+          clearLocalKitchen();
+        }
+        const { data, error } = await sb.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { display_name: nickname.trim() || undefined },
+            captchaToken: captchaToken || undefined,
+          },
+        });
+        if (error) throw error;
+        if (data.session?.user) await migrateGuestData(data.session.user.id);
       }
       go();
     } catch (err) {
+      resetCaptcha();
       toast.error(err instanceof Error ? err.message : "Could not sign in.");
     } finally {
       setBusy(false);
@@ -65,14 +127,18 @@ export default function LoginPage() {
     const sb = db();
     if (!sb) return toast.error("Storage is not configured for this build.");
     if (!email.trim()) return toast.error("Type the email on the account first.");
+    if (!humanCheckReady()) return;
     setBusy(true);
     try {
       const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${window.location.origin}/reset-password`,
+        captchaToken: captchaToken || undefined,
       });
       if (error) throw error;
+      resetCaptcha();
       toast.success("Reset link sent. Check the inbox, then the spam folder.");
     } catch (err) {
+      resetCaptcha();
       toast.error(err instanceof Error ? err.message : "Could not send the reset link.");
     } finally {
       setBusy(false);
@@ -83,16 +149,22 @@ export default function LoginPage() {
     const sb = db();
     if (!sb) return toast.error("Storage is not configured for this build.");
     if (!email.trim()) return toast.error("Type your email first, then ask for the link.");
+    if (!humanCheckReady()) return;
     setBusy(true);
     try {
       const { error } = await sb.auth.signInWithOtp({
         email: email.trim(),
-        options: { emailRedirectTo: `${window.location.origin}/` },
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          captchaToken: captchaToken || undefined,
+        },
       });
       if (error) throw error;
+      resetCaptcha();
       setLinkSent(true);
       toast.success("Sign-in link sent. It works once and expires soon.");
     } catch (err) {
+      resetCaptcha();
       toast.error(err instanceof Error ? err.message : "Could not send the link.");
     } finally {
       setBusy(false);
@@ -147,7 +219,10 @@ export default function LoginPage() {
               type="button"
               role="tab"
               aria-selected={mode === m}
-              onClick={() => setMode(m)}
+              onClick={() => {
+                setMode(m);
+                resetCaptcha();
+              }}
               className={`min-h-10 flex-1 rounded-sm px-3 text-sm font-bold transition-colors ${
                 mode === m ? "bg-card text-herb" : "text-mute hover:text-ink"
               }`}
@@ -188,13 +263,28 @@ export default function LoginPage() {
             Password
             <PasswordInput
               required
-              minLength={6}
+              minLength={mode === "signup" ? 8 : undefined}
               value={password}
               onChange={setPassword}
-              placeholder="At least 6 characters"
+              placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
             />
+            {mode === "signup" && (
+              <span className="text-xs font-normal text-mute">
+                Use 8 or more characters. A passphrase you can remember beats a short scramble.
+              </span>
+            )}
           </label>
+          {CAPTCHA_SITE_KEY && (
+            <div>
+              <p className="mb-1 text-sm font-bold">Human check</p>
+              <Turnstile
+                key={captchaNonce}
+                siteKey={CAPTCHA_SITE_KEY}
+                onToken={setCaptchaToken}
+              />
+            </div>
+          )}
           <button
             type="submit"
             disabled={busy}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ThemeToggle from "./ThemeToggle";
@@ -20,6 +21,26 @@ export default function Masthead() {
   const { profile } = useProfile();
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
   const steward = profile?.role === "admin" || profile?.role === "moderator";
+  const [tucked, setTucked] = useState(false);
+
+  // Phones scroll the masthead away and bring it back on the first upward
+  // gesture; desktop keeps the rail and bar fixed.
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      if (window.innerWidth >= 1024) {
+        setTucked(false);
+        return;
+      }
+      const y = window.scrollY;
+      if (y < 24) setTucked(false);
+      else if (y > last + 8) setTucked(true);
+      else if (y < last - 8) setTucked(false);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const closeMenu = (e: React.MouseEvent<HTMLElement>) =>
     e.currentTarget.closest("details")?.removeAttribute("open");
@@ -27,7 +48,11 @@ export default function Masthead() {
   return (
     <>
       <Rail />
-      <header className="app-chrome no-print sticky top-0 z-30 border-b border-line/70 bg-paper/90 backdrop-blur-xl">
+      <header
+        className={`app-chrome no-print sticky top-0 z-30 border-b border-line/70 bg-paper/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-transform duration-200 ${
+          tucked ? "-translate-y-full" : ""
+        }`}
+      >
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-5 sm:h-16 sm:px-8">
           <Link
             href="/"

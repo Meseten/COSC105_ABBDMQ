@@ -20,14 +20,20 @@ test("the service worker only caches public pages", async ({ request }) => {
   expect(res.ok()).toBe(true);
   const source = await res.text();
 
-  expect(source).toContain('const CACHE = "coci-v3"');
+  expect(source).toMatch(/const CACHE = "coci-[a-z0-9]+"/);
+  expect(source).not.toContain("__BUILD_VERSION__");
   expect(source).toContain("PUBLIC_PAGES");
   expect(source).toContain('"/login"');
   expect(source).toContain("no-store");
   expect(source).toContain("private");
   expect(source).toContain("coci:clear-cache");
 
-  // None of the signed-in screens may appear in the allowlist.
+  // None of the signed-in screens may sit in PUBLIC_PAGES. Other references
+  // (the push click target, for example) are allowed.
+  const allowlist = source
+    .split("\n")
+    .find((line) => line.trimStart().startsWith("const PUBLIC_PAGES"));
+  expect(allowlist).toBeTruthy();
   for (const route of [
     "profile",
     "settings",
@@ -38,6 +44,6 @@ test("the service worker only caches public pages", async ({ request }) => {
     "notifications",
     "groceries",
   ]) {
-    expect(source).not.toContain(`"/${route}"`);
+    expect(allowlist).not.toContain(`"/${route}"`);
   }
 });

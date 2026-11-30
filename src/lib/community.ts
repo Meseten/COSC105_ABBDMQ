@@ -1,7 +1,8 @@
 "use client";
 
 import { db } from "./db";
-import { notify } from "./notifications";
+import { loadBlockedIds } from "./blocks";
+import { removePhoto } from "./photos";
 import type { MealPlanResult } from "./types";
 
 export interface PublicPlan {
@@ -23,31 +24,82 @@ export interface PublicPlan {
 export const BOARD_PAGE_SIZE = 12;
 export type BoardSort = "new" | "loved" | "trending";
 
+export type BoardPage = {
+  rows: PublicPlan[];
+  nextCursor: string | null;
+};
+
+type BoardCursor = { createdAt: string; id: string; value: number };
+
+function encodeBoardCursor(cursor: BoardCursor): string {
+  return btoa(JSON.stringify(cursor));
+}
+
+function decodeBoardCursor(cursor: string): BoardCursor | null {
+  try {
+    const parsed = JSON.parse(atob(cursor)) as Partial<BoardCursor>;
+    return typeof parsed.createdAt === "string" &&
+      typeof parsed.id === "string" &&
+      typeof parsed.value === "number"
+      ? { createdAt: parsed.createdAt, id: parsed.id, value: parsed.value }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Fetches the public recipe board with my likes marked.
- * sort "new" → newest first; sort "loved" → most-liked first.
+ * Fetches one public board page with my likes marked. The cursor is the last
+ * row's (sort value, created_at, id), not an offset, so a new post arriving
+ * while I scroll cannot duplicate rows on the next page.
  */
 export async function loadPublicPlans(
   userId: string | null,
-  page = 0,
+  cursor: string | null = null,
   sort: BoardSort = "new",
-): Promise<PublicPlan[]> {
+  limit = BOARD_PAGE_SIZE,
+): Promise<BoardPage> {
   const sb = db();
-  if (!sb) return [];
+  if (!sb) return { rows: [], nextCursor: null };
 
-  const from = page * BOARD_PAGE_SIZE;
-  const { data, error } = await sb
+  const sortKey = sort === "loved" ? "like_count" : sort === "trending" ? "view_count" : "created_at";
+  let query = sb
     .from("shared_plans")
     .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count")
-    .order(
-      sort === "loved" ? "like_count" : sort === "trending" ? "view_count" : "created_at",
-      { ascending: false },
-    )
+    .is("hidden_at", null);
+  const previous = cursor ? decodeBoardCursor(cursor) : null;
+  if (previous) {
+    query =
+      sort === "new"
+        ? query.or(
+            `created_at.lt.${previous.createdAt},and(created_at.eq.${previous.createdAt},id.lt.${previous.id})`,
+          )
+        : query.or(
+            `${sortKey}.lt.${previous.value},and(${sortKey}.eq.${previous.value},created_at.lt.${previous.createdAt}),and(${sortKey}.eq.${previous.value},created_at.eq.${previous.createdAt},id.lt.${previous.id})`,
+          );
+  }
+  const { data, error } = await query
+    .order(sortKey, { ascending: false })
     .order("created_at", { ascending: false })
-    .range(from, from + BOARD_PAGE_SIZE - 1);
-  if (error || !data) return [];
+    .order("id", { ascending: false })
+    .limit(limit + 1);
+  if (error || !data) return { rows: [], nextCursor: null };
 
-  const rows = data as Record<string, unknown>[];
+  const hasMore = data.length > limit;
+  const pageRows = hasMore ? data.slice(0, limit) : data;
+  const last = pageRows[pageRows.length - 1];
+  const nextCursor =
+    hasMore && last
+      ? encodeBoardCursor({
+          createdAt: String(last.created_at ?? ""),
+          id: String(last.id),
+          value: Number(last[sortKey] ?? 0),
+        })
+      : null;
+  const blocked = await loadBlockedIds(userId);
+  const rows = (pageRows as Record<string, unknown>[]).filter(
+    (row) => !blocked.has(String(row.user_id)),
+  );
   const planIds = rows.map((r) => String(r.id));
 
   let liked = new Set<string>();
@@ -77,26 +129,24 @@ export async function loadPublicPlans(
     );
   }
 
-  const unsorted = rows.map((r) => ({
-    id: String(r.id),
-    created_at: String(r.created_at ?? ""),
-    title: String(r.title ?? "A week of meals"),
-    plan: r.plan as MealPlanResult,
-    like_count: typeof r.like_count === "number" ? r.like_count : 0,
-    user_id: String(r.user_id ?? ""),
-    cook_name: cooks.get(String(r.user_id ?? ""))?.name ?? null,
-    cook_avatar: cooks.get(String(r.user_id ?? ""))?.avatar ?? null,
-    visibility: r.visibility === "buddies" ? ("buddies" as const) : ("public" as const),
-    photo_url: typeof r.photo_url === "string" && r.photo_url ? r.photo_url : null,
-    tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
-    view_count: Number(r.view_count ?? 0),
-    liked: liked.has(String(r.id)),
-  }));
-  return sort === "loved"
-    ? unsorted.sort(
-        (a, b) => b.like_count - a.like_count || b.created_at.localeCompare(a.created_at),
-      )
-    : unsorted;
+  return {
+    rows: rows.map((r) => ({
+      id: String(r.id),
+      created_at: String(r.created_at ?? ""),
+      title: String(r.title ?? "A week of meals"),
+      plan: r.plan as MealPlanResult,
+      like_count: typeof r.like_count === "number" ? r.like_count : 0,
+      user_id: String(r.user_id ?? ""),
+      cook_name: cooks.get(String(r.user_id ?? ""))?.name ?? null,
+      cook_avatar: cooks.get(String(r.user_id ?? ""))?.avatar ?? null,
+      visibility: r.visibility === "buddies" ? ("buddies" as const) : ("public" as const),
+      photo_url: typeof r.photo_url === "string" && r.photo_url ? r.photo_url : null,
+      tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+      view_count: Number(r.view_count ?? 0),
+      liked: liked.has(String(r.id)),
+    })),
+    nextCursor,
+  };
 }
 
 export async function loadOnePublicPlan(
@@ -109,9 +159,14 @@ export async function loadOnePublicPlan(
     .from("shared_plans")
     .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count")
     .eq("id", id)
+    .is("hidden_at", null)
     .maybeSingle();
   if (error || !data) return null;
   const row = data as Record<string, unknown>;
+  if (userId) {
+    const blocked = await loadBlockedIds(userId);
+    if (blocked.has(String(row.user_id))) return null;
+  }
   const { data: owner } = await sb
     .from("profiles")
     .select("display_name, avatar_url")
@@ -170,8 +225,21 @@ export async function updateSharedPlan(
     throw new Error("Give the post a title of at least 3 characters.");
   }
   if (clean.tags) clean.tags = clean.tags.slice(0, 6);
+  const { data: current } = await sb
+    .from("shared_plans")
+    .select("photo_url")
+    .eq("id", id)
+    .maybeSingle();
+  const previous = current?.photo_url ? String(current.photo_url) : null;
   const { error } = await sb.from("shared_plans").update(clean).eq("id", id);
   if (error) throw new Error(error.message);
+  if (
+    clean.photo_url !== undefined &&
+    previous &&
+    previous !== clean.photo_url
+  ) {
+    await removePhoto(previous);
+  }
 }
 
 export async function toggleLike(
@@ -186,26 +254,26 @@ export async function toggleLike(
     return;
   }
   await sb.from("plan_likes").insert({ plan_id: planId, user_id: userId });
-  // ring the cook's bell, never my own
-  const { data: post } = await sb
-    .from("shared_plans")
-    .select("user_id")
-    .eq("id", planId)
-    .maybeSingle();
-  if (post) {
-    void notify({
-      targetId: String(post.user_id),
-      actorId: userId,
-      kind: "like",
-      postId: planId,
-    });
-  }
+  // The plan_likes trigger writes the bell and removes it on unlike.
 }
 
 export async function deleteSharedPlan(planId: string, userId: string): Promise<void> {
   const sb = db();
   if (!sb) return;
-  await sb.from("shared_plans").delete().eq("id", planId).eq("user_id", userId);
+  const { data: current } = await sb
+    .from("shared_plans")
+    .select("photo_url")
+    .eq("id", planId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  const previous = current?.photo_url ? String(current.photo_url) : null;
+  const { error } = await sb
+    .from("shared_plans")
+    .delete()
+    .eq("id", planId)
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+  if (previous) await removePhoto(previous);
 }
 
 /**
@@ -253,16 +321,33 @@ export interface ChatMessageRow {
   created_at: string;
 }
 
-export async function loadChatHistory(): Promise<ChatMessageRow[]> {
+export type ChatHistoryPage = {
+  rows: ChatMessageRow[];
+  nextCursor: string | null;
+};
+
+/** One page of chat, oldest-to-newest. The cursor is the oldest message id. */
+export async function loadChatHistory(
+  before?: string | null,
+  limit = 60,
+): Promise<ChatHistoryPage> {
   const sb = db();
-  if (!sb) return [];
-  const { data, error } = await sb
+  if (!sb) return { rows: [], nextCursor: null };
+  let query = sb
     .from("chat_messages")
     .select("id, user_id, content, created_at")
-    .order("created_at", { ascending: false })
-    .limit(60);
-  if (error || !data) return [];
-  return (data as ChatMessageRow[]).reverse();
+    .order("id", { ascending: false })
+    .limit(limit + 1);
+  if (before) query = query.lt("id", Number(before));
+  const { data, error } = await query;
+  if (error || !data) return { rows: [], nextCursor: null };
+  const hasMore = data.length > limit;
+  const page = (hasMore ? data.slice(0, limit) : data) as ChatMessageRow[];
+  const oldest = page[page.length - 1];
+  return {
+    rows: page.reverse(),
+    nextCursor: hasMore && oldest ? String(oldest.id) : null,
+  };
 }
 
 export async function sendChatMessage(

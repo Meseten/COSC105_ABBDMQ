@@ -75,28 +75,46 @@ The phone build reads as an installed app, not a web page in a phone frame.
 
 - **App bar**: 56 px tall, brand at 24 px, bare 44 px icon targets with no
   borders. It carries only what is not navigation, the theme, notifications and
-  the account. Search, settings and help live in the tab bar or the rail, never
-  in both places.
+  the account. The bar pads `env(safe-area-inset-top)` and tucks away on a
+  downward scroll, returning on the first upward gesture. Search, settings and
+  help live in the tab bar or the rail, never in both places.
 - **Tab bar**: five tabs, icon over a 10 px label, 54 px tall plus
   `env(safe-area-inset-bottom)`, translucent with a hairline top border. The
   current tab gets a full-width 2 px top edge and a heavier icon stroke, the
   pattern Facebook and Instagram both use, instead of a filled pill. Its labels
   and destinations match the rail: Plan, Kitchen, Community, Search, Profile.
+  The Profile tab carries a small unread dot fed by the notification
+  subscription; where the API exists the same count is set as the installed
+  app badge.
 - **Touch, not hover**: no grey tap flash, `touch-action: manipulation`, a press
   scale of 0.93 on tabs, 48 px rows in menus. Chrome is not text-selectable;
   content still is.
 - **Sheets**: menus and Chef Pan rise from the edge with a short eased
-  translate, rounded 16 to 24 px corners. Desktop keeps the same surface docked
-  to its corner.
+  translate, rounded 16 to 24 px corners. The Chef Pan grabber drags down to
+  dismiss; its height follows the visual viewport so the composer stays above
+  the iOS keyboard. Desktop keeps the same surface docked to its corner.
+- **Inputs and keyboard**: every control is at least 16 px on phones so iOS
+  never zooms on focus. Numeric fields ask for a numeric or decimal keypad;
+  chat fields say Send on the return key. The chat's height follows the visual
+  viewport, and new messages only auto-scroll when the reader is already near
+  the bottom; otherwise a "New messages" pill offers the jump.
 - **Cards on phones**: 14 px radius and no tape strip. The taped index card is
   the desktop signature; on a phone it reads as decoration from a website.
 - **Page bottom**: content clears the tab bar and the safe area, so the last
-  card is never hidden behind the chrome.
+  card is never hidden behind the chrome. An offline pill sits just above the
+  tab bar whenever the browser reports no connection.
+- **List gestures**: pantry and grocery rows swipe left to reveal delete while
+  keeping the visible button as the keyboard and screen-reader path. Like,
+  save and delete confirmations give a 10 ms haptic where the device supports
+  it.
 - **Feed**: one column capped at 36 rem, sections separated by 1 px hairlines,
   16 px vertical and 20 px horizontal padding per post. The cook row sits above
   the title, the photo runs edge to edge on phones, and the action bar is bare
   icon and label buttons on a 40 px baseline, never boxed controls. Filters are
   pill chips that scroll sideways under one thumb, not a bordered toolbar.
+  Feed photos are served as sized, lazy AVIF/WebP variants through
+  `_next/image`; Save-Data or `prefers-reduced-data` halves the requested size
+  and turns off link prefetching.
 - **Profile**: Instagram header (photo left, three counts right), name and bio
   under it, one row of grey pill buttons, then a three-up board grid with 2 px
   gutters, a badge tile wall, and 56 px list rows with chevrons for account
@@ -108,7 +126,9 @@ The phone build reads as an installed app, not a web page in a phone frame.
   a hairline under a 16 px bold heading, with radios and checkboxes as pill
   rows. Dialogs are the only raised surfaces, and only while open.
 - **Install surface**: standalone display, portrait orientation, scope `/`, and
-  shortcuts to Plan, Community and Pantry.
+  shortcuts to Plan, Community and Pantry. Apple web-app metadata disables
+  phone-number detection and declares launch images for common phone and iPad
+  sizes, generated with the icons.
 
 ## Principles
 

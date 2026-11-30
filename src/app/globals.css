@@ -21,6 +21,27 @@
   --marker: #e5dbc4;
 }
 
+/* No stored choice follows the device, even without JavaScript. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #201d15;
+    --paper-deep: #29261c;
+    --card: #262319;
+    --line: #4a4436;
+    --line-strong: #7a7259;
+    --ink: #ede6d4;
+    --ink-soft: #aaa290;
+    --herb: #9cc47e;
+    --sun: #d9a04a;
+    --sun-deep: #d9a04a;
+    --brake: #e06a4e;
+    --on-brake: #221d15;
+    --focus: #f2b23c;
+    --marker: #3a352a;
+  }
+}
+
 [data-theme="dark"] {
   color-scheme: dark;
   --paper: #201d15;
@@ -209,6 +230,13 @@ textarea::placeholder {
   #pp-main {
     scroll-margin-top: 4.25rem;
   }
+  /* iOS zooms the whole page when a focused control is under 16px. Raising
+     the control, not the label, keeps the form readable without the bounce. */
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
   /* Phones read like an app surface: softer cards, no taped index strip. */
   .index-card {
     border-radius: 14px;
@@ -219,9 +247,26 @@ textarea::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    transition-duration: 0.01ms !important;
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* The looping shimmer and heart burst are decorative, not information. */
+  .simmer,
+  .heart-pop {
+    animation: none !important;
+  }
+  .simmer {
+    opacity: 1;
   }
 }
 
@@ -264,19 +309,60 @@ textarea::placeholder {
   animation: pp-simmer 1.2s ease-in-out infinite;
 }
 
-/* Print: keep the plan, drop the chrome. */
+/* Print: keep the plan, drop the chrome, let cards breathe onto the sheet. */
+@page {
+  margin: 14mm;
+}
 @media print {
-  header, footer, nav, button, input, textarea, .no-print {
+  header,
+  footer,
+  nav,
+  button,
+  input,
+  select,
+  textarea,
+  .no-print,
+  .print-hide {
     display: none !important;
   }
+  html,
   body {
-    background: #fff;
-    color: #000;
+    background: #fff !important;
+    color: #000 !important;
+    padding: 0 !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
   }
   .index-card,
-  [role=tabpanel] {
-    border-color: #999;
+  [role="tabpanel"] {
+    border-color: #999 !important;
     background: #fff !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .index-card::before {
+    display: none !important;
+  }
+  /* The saved-plan modal becomes the printed page instead of a fixed sheet. */
+  .print-plan {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+  }
+  .print-plan-card {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .print-plan a[href]::after {
+    content: " (" attr(href) ")";
+    font-size: 9pt;
+    color: #444;
   }
 }
 

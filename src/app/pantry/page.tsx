@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { PackageOpen, Trash2, ArrowRight } from "lucide-react";
+import { PackageOpen, Trash2, ArrowRight, Pencil } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
+import SwipeToDelete from "@/components/SwipeToDelete";
+import { haptic } from "@/lib/haptics";
 import { useSession } from "@/lib/auth";
 import { stashPantryHandoff } from "@/lib/plans";
 import {
@@ -14,8 +16,10 @@ import {
   loadPantry,
   PANTRY_CATEGORIES,
   removePantryItem,
+  updatePantryItem,
   type PantryItem,
 } from "@/lib/pantry";
+import { showUndo } from "@/lib/undo";
 
 const QUICK = ["eggs", "rice", "garlic", "onion", "tomato", "canned tuna", "soy sauce", "vinegar"];
 
@@ -28,6 +32,10 @@ export default function PantryPage() {
   const [quantity, setQuantity] = useState("");
   const [category, setCategory] = useState<string>("other");
   const [busy, setBusy] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editQuantity, setEditQuantity] = useState("");
+  const [editCategory, setEditCategory] = useState<string>("other");
 
   useEffect(() => {
     void loadPantry().then(setItems);
@@ -45,7 +53,13 @@ export default function PantryPage() {
       setItems((cur) => [item, ...(cur ?? [])]);
       setName("");
       setQuantity("");
-      if (!value) toast.success(`${item.name} is on the shelf.`);
+      if (!value) {
+        if (item.syncStatus === "queued") {
+          toast(`${item.name} is on this device. The account will catch up when online.`);
+        } else {
+          toast.success(`${item.name} is on the shelf.`);
+        }
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not shelve that.");
     } finally {
@@ -53,12 +67,60 @@ export default function PantryPage() {
     }
   };
 
-  const drop = async (item: PantryItem) => {
+  const drop = (item: PantryItem) => {
+    haptic();
+    const index = (items ?? []).findIndex((i) => i.id === item.id);
     setItems((cur) => cur?.filter((i) => i.id !== item.id) ?? null);
+    showUndo(
+      `${item.name} removed.`,
+      () =>
+        setItems((cur) => {
+          const list = cur ?? [];
+          const at = Math.max(0, Math.min(index, list.length));
+          return [...list.slice(0, at), item, ...list.slice(at)];
+        }),
+      async () => {
+        try {
+          const status = await removePantryItem(item.id);
+          if (status === "queued") {
+            toast("Removed here. The account will catch up when online.");
+          }
+        } catch {
+          toast.error("Could not remove that just now.");
+          setItems((cur) => (cur?.some((i) => i.id === item.id) ? cur : [item, ...(cur ?? [])]));
+        }
+      },
+    );
+  };
+
+  const beginEdit = (item: PantryItem) => {
+    setEditId(item.id);
+    setEditName(item.name);
+    setEditQuantity(item.quantity);
+    setEditCategory(item.category);
+  };
+
+  const saveEdit = async () => {
+    if (!editId) return;
     try {
-      await removePantryItem(item.id);
-    } catch {
-      toast.error("Could not remove that just now.");
+      const result = await updatePantryItem(editId, {
+        name: editName,
+        quantity: editQuantity,
+        category: editCategory,
+      });
+      if (result) {
+        setItems((cur) =>
+          cur?.map((i) => (i.id === result.item.id ? result.item : i)) ?? null,
+        );
+      }
+      setEditId(null);
+      toast.success(
+        result?.syncStatus === "queued"
+          ? "Updated here. The account will catch up when online."
+          : "Shelf row updated.",
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update that.");
     }
   };
 
@@ -201,19 +263,83 @@ export default function PantryPage() {
                 </h2>
                 <ul className="mt-1 divide-y divide-line">
                   {rows.map((item) => (
-                    <li key={item.id} className="flex min-h-12 items-center gap-3">
-                      <span className="min-w-0 flex-1 truncate text-sm font-bold">{item.name}</span>
-                      {item.quantity && (
-                        <span className="text-xs text-mute">{item.quantity}</span>
+                    <li key={item.id}>
+                      {editId === item.id ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void saveEdit();
+                          }}
+                          className="grid gap-2 px-1 py-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]"
+                        >
+                          <input
+                            aria-label="Ingredient name"
+                            value={editName}
+                            maxLength={60}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="h-10 px-3 text-sm"
+                          />
+                          <input
+                            aria-label="How much"
+                            value={editQuantity}
+                            maxLength={30}
+                            onChange={(e) => setEditQuantity(e.target.value)}
+                            className="h-10 px-3 text-sm"
+                          />
+                          <select
+                            aria-label="Kind"
+                            value={editCategory}
+                            onChange={(e) => setEditCategory(e.target.value)}
+                            className="h-10 px-2 text-sm"
+                          >
+                            {PANTRY_CATEGORIES.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="flex gap-1">
+                            <button
+                              type="submit"
+                              className="min-h-10 rounded-full bg-herb px-4 text-sm font-bold text-paper"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditId(null)}
+                              className="min-h-10 rounded-full bg-paper-deep px-3 text-sm font-bold"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <SwipeToDelete onDelete={() => drop(item)}>
+                          <div className="flex min-h-12 items-center gap-3 px-1">
+                            <span className="min-w-0 flex-1 truncate text-sm font-bold">{item.name}</span>
+                            {item.quantity && (
+                              <span className="text-xs text-mute">{item.quantity}</span>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Edit ${item.name}`}
+                              onClick={() => beginEdit(item)}
+                              className="flex size-9 items-center justify-center rounded-full text-mute transition-colors active:bg-paper-deep hover:text-herb"
+                            >
+                              <Pencil className="size-4" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${item.name}`}
+                              onClick={() => drop(item)}
+                              className="flex size-9 items-center justify-center rounded-full text-mute transition-colors active:bg-paper-deep hover:text-brake"
+                            >
+                              <Trash2 className="size-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </SwipeToDelete>
                       )}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${item.name}`}
-                        onClick={() => void drop(item)}
-                        className="flex size-9 items-center justify-center rounded-full text-mute transition-colors active:bg-paper-deep hover:text-brake"
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                      </button>
                     </li>
                   ))}
                 </ul>

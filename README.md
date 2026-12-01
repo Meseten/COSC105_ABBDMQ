@@ -14,8 +14,10 @@ keeps a section rail beside the same content.
 
 **What is inside**
 
-- Plan drafting (breakfast / lunch / dinner per day), shopping-list checkboxes,
-  peso totals, copy-back to the pantry, and per-plan print styles.
+- Plan drafting (breakfast / lunch / dinner per day), with every meal carrying
+  its own servings, prep time, quantified ingredients and ordered method;
+  shopping-list checkboxes, peso totals, copy-back to the pantry, and per-plan
+  print styles.
 - AI input gate: obvious mash, non-food topics and prompt injection are refused
   before a quota slot or model call; unknown-but-plausible foods get one tiny
   lite-model classification. The same gate protects Chef Pan's last message.
@@ -74,15 +76,28 @@ keeps a section rail beside the same content.
 - Saved-board shelf reads liked state and cook avatars in one page, then loads
   earlier saves with a "Load more saved boards" cursor instead of fetching the
   whole shelf at once.
+- Boards on that shelf can be grouped into private named collections: create a
+  shelf, add a board from its row, filter the list to one collection, or delete
+  the collection without touching the saved board itself.
+- Shell language switch: Settings changes the tab bar, desktop rail, account
+  menu and offline notice between English and Tagalog. The kitchen journal
+  stays in English until a native speaker reviews it.
+- Optional phone pings: the service worker accepts push payloads, Settings can
+  store this device, and `/api/push/notify` sends from an authenticated
+  Supabase notification webhook. The subscription API accepts only known
+  browser push services over HTTPS. Without VAPID and webhook configuration the
+  in-app bell still works and the settings screen says push is off.
 - Old avatar and board-photo files are removed from storage after the profile
   or post update succeeds; deleting a post removes its photo too.
 - Light/dark theme with toasts and app-style motion; `prefers-reduced-motion`
   stops the decorative shimmer, heart burst and transitions.
 - Installable PWA with real 192, 512, maskable, Apple touch and favicon assets;
   the manifest points at the dedicated maskable file, its share target sends
-  text or a recipe link into the import form, shortcuts cover pantry, assistant
-  and community, and `sw.js` gets a fresh cache name from
-  `scripts/build-sw.mjs` at dev/build time.
+  text or a recipe link into the import form, and shortcuts cover pantry,
+  assistant and community. `sw.js` precaches the kitchen shells and all hashed
+  build assets in `postbuild`, so saved plans open after a reload with the
+  network off; account screens stay network-only and sign-out clears the
+  signed-in shells.
 - Route-level loading skeletons and retry boundaries on the community, kitchen,
   pantry, recipes and profile screens, so one failing room does not replace the
   whole app with the global error page.
@@ -115,9 +130,9 @@ keeps a section rail beside the same content.
   against the live database, findings ranked with remediation SQL. Next up:
   [`ROADMAP.md`](ROADMAP.md).
 - Dependency audit is clean: `npm audit` and `npm audit --omit=dev` both report
-  0 vulnerabilities on Next 15.5.29. Next's nested `postcss` stays pinned to the
-  patched line (`^8.5.18`) via `overrides` in `package.json`; review the pin
-  when Next is upgraded.
+  0 vulnerabilities on Next 15.5.29 and React 19.1.10. Next's nested `postcss`
+  stays pinned to the patched line (`^8.5.18`) via `overrides` in `package.json`;
+  review the pin when Next is upgraded.
 - Maintenance and ISO/IEC 25010 quality evidence: see `QUALITY.md`.
 - Contact and data-protection requests (DPO): benjamesduag.edu@gmail.com.
 
@@ -146,6 +161,14 @@ cp .env.example .env.local   # then fill in real values (see below)
 npm run dev                  # http://localhost:3000
 ```
 
+The dev server intentionally does not register the service worker, because a
+stale cache fights hot reload. To test installability and offline mode, use a
+production build:
+
+```bash
+npm run build && npm start    # http://localhost:3000, service worker active
+```
+
 - `GEMINI_API_KEY`: from https://aistudio.google.com/apikey (required).
 - `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`: from your
   Supabase project's Settings > API. Required for accounts, community and
@@ -157,6 +180,12 @@ npm run dev                  # http://localhost:3000
   when it is set. The local value and the Vercel build value are public; the
   matching secret belongs in Supabase Authentication > Attack Protection, and
   CAPTCHA must be enabled there too.
+- Web push is optional. Generate a VAPID pair with
+  `npx web-push generate-vapid-keys`, then set
+  `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
+  `SUPABASE_SERVICE_ROLE_KEY` and `PUSH_WEBHOOK_SECRET` in the server
+  environment. Without them the bell remains in-app only and the settings
+  screen says so.
 
 `src/lib/env.ts` validates the four variables and `src/instrumentation.ts`
 calls it once when the server boots. A production server refuses to start with
@@ -171,9 +200,10 @@ CI) is not blocked.
 
 1. Create (or reuse) a Supabase project.
 2. Run every file in `supabase/migrations/` in order, `0001` through
-   `20261202_account_erasure_coverage.sql`, in the SQL editor. They create the tables,
-   policies, grants and definer functions the app expects. The ordered list,
-   manual apply steps and drift queries are in
+   `20261202_account_erasure_coverage.sql`, then
+   `20261201_revoke_destructive_grants.sql`, in the SQL editor. They create the
+   tables, policies, grants and definer functions the app expects. The ordered
+   list, manual apply steps and drift queries are in
    [`supabase/README.md`](supabase/README.md).
 3. Authentication > Sign In / Providers > Email: enable Email, set the minimum
    password length to **8**, and turn on **Prevent use of leaked passwords**
@@ -199,6 +229,16 @@ CI) is not blocked.
    human-solved token or the Turnstile test secret.
 7. Copy the project URL and anon key into `.env.local`.
 
+8. Web push (optional): create a Supabase Database Webhook on **insert** into
+   `public.notifications`, pointing at
+   `https://<your-origin>/api/push/notify`. Add an `x-push-secret` header whose
+   value is the same as `PUSH_WEBHOOK_SECRET`. The route reads that cook's
+   endpoints with `SUPABASE_SERVICE_ROLE_KEY`, sends one encrypted payload per
+   device, and removes endpoints that return 404 or 410. The browser endpoint
+   is stored by `/api/push/subscribe`, which accepts only the known browser
+   push services over HTTPS; the in-app bell works even when this step is
+   skipped.
+
 ### Email deliverability (magic links and resets)
 
 Supabase's built-in email sender is a shared, rate-limited development service.
@@ -209,9 +249,10 @@ Amazon SES), verify the sending domain, and send a test magic link and password
 reset. Set the Site URL and redirect allow list in the same pass, or the email
 link returns to the wrong host.
 
-Row-level security keeps every plan visible and writable only by the session
-that created it. On a fresh project, also cap the photo bucket: 8 MB and only
-JPEG, PNG and WebP. The statement is in `SECURITY.md` under S2 and mirrored by
+Row-level security scopes personal plans and every other user-owned row to the
+session that created it; public board rows follow the separate visibility
+policy. On a fresh project, also cap the photo bucket: 8 MB and only JPEG, PNG
+and WebP. The statement is in `SECURITY.md` under S2 and mirrored by
 `20261130_photo_mime_hardening.sql`.
 
 ## Deploy on Vercel
@@ -264,7 +305,7 @@ src/app                 pages: home (planner), /saved (shelf), /community,
                         /community/chat, /assistant, /pantry, /groceries,
                         /recipes, /search, /notifications, /profile,
                         /settings, /login, /terms, /privacy
-src/app/api             plan, assistant, recipe import, push, health, client-error
+src/app/api             plan, assistant, recipe import, push, health, client-error, csp-report
 src/components          app bar, phone tab bar, form, plan view, route states
 src/lib                 Gemini engine, plan validation/storage, auth, blocks, Supabase
 supabase/migrations     SQL schema with RLS policies, RBAC and realtime
@@ -278,7 +319,7 @@ scripts/build-sw.mjs    writes public/sw.js with a build-time cache version
 DESIGN.md               design direction, tokens and the app shell rules
 PRD.md                  full product requirements document
 QUALITY.md              ISO/IEC 25010 coverage with evidence
-SECURITY.md             November 2026 security audit and remediation SQL
+SECURITY.md             November–December 2026 security audit and remediation SQL
 ROADMAP.md              prioritised feature backlog
 PLAN.md                 features 16 onward with their checks
 ```

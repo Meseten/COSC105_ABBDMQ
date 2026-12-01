@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyRequest } from "@/lib/api-auth";
+import { isSafePushEndpoint } from "@/lib/push-endpoint";
 
 export const runtime = "nodejs";
 
@@ -39,6 +40,9 @@ export async function POST(request: NextRequest) {
   const auth = typeof body?.keys?.auth === "string" ? body.keys.auth.slice(0, 200) : "";
   if (!endpoint || !p256dh || !auth) {
     return NextResponse.json({ error: "bad_request" }, { status: 400 });
+  }
+  if (!isSafePushEndpoint(endpoint)) {
+    return NextResponse.json({ error: "invalid_endpoint" }, { status: 400 });
   }
 
   const res = await supabase(user.token, "push_subscriptions?on_conflict=endpoint", {

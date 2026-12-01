@@ -13,8 +13,15 @@ import { setAvatar, clearAvatar } from "@/lib/avatar";
 import Avatar from "@/components/Avatar";
 import { Lock } from "lucide-react";
 import PasswordInput from "@/components/PasswordInput";
-import { disablePush, enablePush, pushConfigured, pushSupported } from "@/lib/push";
+import {
+  disablePush,
+  enablePush,
+  hasPushSubscription,
+  pushConfigured,
+  pushSupported,
+} from "@/lib/push";
 import { loadBlockedCooks, unblockUser, type BlockedCook } from "@/lib/blocks";
+import LanguagePicker from "@/components/LanguagePicker";
 
 /** Reads the current look: stored pick, or system when nothing chose yet. */
 type ThemeChoice = "system" | "light" | "dark";
@@ -101,6 +108,16 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    let alive = true;
+    void hasPushSubscription().then((on) => {
+      if (alive) setPushOn(on);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!signedInId) {
       setBlockedCooks([]);
       return;
@@ -151,6 +168,9 @@ export default function SettingsPage() {
           >
             {isAnonSession ? "Switch to a real account" : "Sign in"}
           </button>
+          <div className="mt-8 text-left">
+            <LanguagePicker />
+          </div>
         </main>
         <Footer />
       </>
@@ -605,6 +625,8 @@ export default function SettingsPage() {
           </fieldset>
         </section>
 
+        <LanguagePicker />
+
         <section className="border-t border-line py-5">
           <h2 className="text-base font-bold">Kitchen preferences</h2>
           <p className="mt-0.5 text-sm text-mute">
@@ -699,8 +721,9 @@ export default function SettingsPage() {
           {!pushConfigured() ? (
             <p className="mt-3 rounded-xl bg-paper-deep px-3.5 py-3 text-sm text-mute">
               Push needs a VAPID public key on the server
-              (<code>NEXT_PUBLIC_VAPID_PUBLIC_KEY</code>). Until it is set, the bell
-              stays in-app only.
+              (<code>NEXT_PUBLIC_VAPID_PUBLIC_KEY</code>) plus the private key and
+              notification webhook described in the README. Until those are set, the
+              bell stays in-app only.
             </p>
           ) : !pushSupported() ? (
             <p className="mt-3 rounded-xl bg-paper-deep px-3.5 py-3 text-sm text-mute">

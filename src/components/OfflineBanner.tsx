@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { WifiOff } from "lucide-react";
+import { t, useLang } from "@/lib/i18n";
 
 export default function OfflineBanner() {
+  const lang = useLang();
   const [offline, setOffline] = useState(false);
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export default function OfflineBanner() {
     >
       <p className="flex items-center gap-2 rounded-full border border-line bg-card px-3.5 py-2 text-xs font-bold text-mute shadow-lg">
         <WifiOff className="size-3.5" aria-hidden="true" />
-        You are offline. Saved plans still open.
+        {t("offline", lang)}
       </p>
     </div>
   );

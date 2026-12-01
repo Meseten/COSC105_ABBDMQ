@@ -186,7 +186,7 @@ export function useProfile(): {
   return { profile, loading, refresh };
 }
 
-/** Drops the offline cache; every sign-out path should end with this. */
+/** Drops the signed-in page shells; every sign-out path should end with this. */
 export function clearPageCache(): void {
   try {
     navigator.serviceWorker?.controller?.postMessage({ type: "coci:clear-cache" });

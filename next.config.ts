@@ -31,7 +31,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {
             key: "Permissions-Policy",
-            value: "camera=(self), microphone=(), geolocation=()",
+            value: "camera=(), microphone=(), geolocation=()",
           },
           // The CSP itself is set per request in src/middleware.ts so that it
           // can carry a nonce.

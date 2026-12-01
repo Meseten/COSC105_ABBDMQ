@@ -7,6 +7,21 @@
 export const runtime = "nodejs";
 
 const MAX_BYTES = 16_000;
+const WINDOW_MS = 60_000;
+const WINDOW_CAP = 120;
+
+let windowStart = 0;
+let windowCount = 0;
+
+function withinBudget(): boolean {
+  const now = Date.now();
+  if (now - windowStart > WINDOW_MS) {
+    windowStart = now;
+    windowCount = 0;
+  }
+  windowCount += 1;
+  return windowCount <= WINDOW_CAP;
+}
 
 function safeUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value) return null;
@@ -23,6 +38,7 @@ function text(value: unknown, max = 120): string | null {
 }
 
 export async function POST(request: Request) {
+  if (!withinBudget()) return new Response(null, { status: 204 });
   const declared = Number(request.headers.get("content-length") ?? 0);
   if (declared > MAX_BYTES) return new Response(null, { status: 204 });
   const raw = await request.text();

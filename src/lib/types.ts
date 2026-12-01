@@ -8,6 +8,12 @@ export interface PlannedMeal {
   usedAvailableIngredients: string[];
   /** Rough kcal per serving; 0 means the model did not estimate one. */
   calories: number;
+  /** Total prep and cook time in minutes; 0 when the model left it out. */
+  prepMinutes: number;
+  /** Quantified ingredients for the requested servings. */
+  ingredients: string[];
+  /** Ordered, cookable method steps. */
+  steps: string[];
 }
 
 export interface PlanDay {
@@ -83,6 +89,14 @@ export function parsePlanResult(raw: unknown, request: PlanRequest): MealPlanRes
           .filter(Boolean)
           .slice(0, 20)
       : [];
+    const list = (value: unknown, max: number, length: number): string[] =>
+      Array.isArray(value)
+        ? (value as unknown[])
+            .filter((s): s is string => typeof s === "string")
+            .map((s) => s.trim().slice(0, length))
+            .filter(Boolean)
+            .slice(0, max)
+        : [];
     return {
       name:
         typeof m.name === "string" && m.name.trim()
@@ -94,6 +108,12 @@ export function parsePlanResult(raw: unknown, request: PlanRequest): MealPlanRes
         typeof m.calories === "number" && Number.isFinite(m.calories)
           ? Math.min(3000, Math.max(0, Math.round(m.calories)))
           : 0,
+      prepMinutes:
+        typeof m.prepMinutes === "number" && Number.isFinite(m.prepMinutes)
+          ? Math.min(240, Math.max(0, Math.round(m.prepMinutes)))
+          : 0,
+      ingredients: list(m.ingredients, 20, 160),
+      steps: list(m.steps, 12, 400),
     };
   };
 

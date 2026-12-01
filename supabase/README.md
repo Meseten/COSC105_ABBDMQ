@@ -39,6 +39,7 @@ earlier ones exist.
 | 25 | `20261130_photo_mime_hardening.sql` | drop GIF from the public photo bucket MIME allowlist |
 | 26 | `20261201_rls_index_audit.sql` | plan-likes read policy, board visibility, follower/report indexes |
 | 27 | `20261202_account_erasure_coverage.sql` | explicit block and follow-request deletes in `delete_my_account()` |
+| 28 | `20261201_revoke_destructive_grants.sql` | remove `TRUNCATE`, `REFERENCES` and `TRIGGER` from browser roles |
 
 ## Manual apply
 
@@ -47,18 +48,20 @@ earlier ones exist.
    `20261201` and `20261202` files in order: the erasure function references
    tables from the backlog file, the audit file assumes the notification
    lockdown exists, and the coverage file replaces that erasure function after
-   the block and follow-request tables exist.
+   the block and follow-request tables exist. Run
+   `20261201_revoke_destructive_grants.sql` after the coverage file; it only
+   changes browser-role privileges and is independent of the table order.
 3. Read back the objects the file names: for example
    `select proname from pg_proc where proname in ('delete_my_account', 'enforce_write_cap');`
    and `select tgname from pg_trigger where tgname like 'write_cap_%';`.
 4. Record the applied filename and date in the pull request or the release note.
    `SECURITY.md` keeps the audit history for security-related changes.
 
-The live project `jieisfwphaiwcdclcrtw` has the files through
-`20261130_photo_mime_hardening.sql` applied as of 30 November 2026.
-`20261201_rls_index_audit.sql` and `20261202_account_erasure_coverage.sql` are
-the follow-up migrations and must be applied after it; neither was applied from
-this coding session.
+The live project `jieisfwphaiwcdclcrtw` has all files through
+`20261201_revoke_destructive_grants.sql` applied as of 1 December 2026. The
+three follow-up migrations were applied and read back in this session: the
+`shared_plans_read` and `plan_likes_read` policies, the four indexes, the new
+`delete_my_account()` definition and the destructive-grant revoke are live.
 
 ## CLI option
 
@@ -105,9 +108,17 @@ order by 1;
 -- the photo bucket accepts only the types the canvas pipeline produces
 select allowed_mime_types from storage.buckets where id = 'coci-photos';
 
--- audit follow-up: the read policy and the query indexes added on 1 December
+-- audit follow-up: the read policies, query indexes and grant revoke applied on 1 December
 select polname from pg_policy
 where polrelid = 'public.plan_likes'::regclass and polname = 'plan_likes_read';
+select polname from pg_policy
+where polrelid = 'public.shared_plans'::regclass and polname = 'shared_plans_read';
+select count(*) as browser_role_truncate_grants
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind = 'r'
+  and (has_table_privilege('anon', c.oid, 'TRUNCATE')
+       or has_table_privilege('authenticated', c.oid, 'TRUNCATE'));
 select indexname from pg_indexes
 where schemaname = 'public'
   and indexname in (

@@ -27,6 +27,29 @@ export function pushSupported(): boolean {
   );
 }
 
+async function pushRegistration(): Promise<ServiceWorkerRegistration | null> {
+  const existing = await navigator.serviceWorker.getRegistration().catch(() => null);
+  if (existing) return existing;
+  // The worker registers after hydration. Wait briefly so a reload does not
+  // show "off" for a device that is already subscribed, but do not hang when
+  // the app is running in development without a worker.
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 1_500)),
+  ]).catch(() => null);
+}
+
+/** Whether this browser already holds a subscription for the current worker. */
+export async function hasPushSubscription(): Promise<boolean> {
+  if (!pushSupported()) return false;
+  try {
+    const reg = await pushRegistration();
+    return Boolean(await reg?.pushManager.getSubscription());
+  } catch {
+    return false;
+  }
+}
+
 export type PushResult = "ok" | "unsupported" | "denied" | "unconfigured" | "failed";
 
 /** Ask the browser, subscribe, and store the endpoint against this cook. */
@@ -36,7 +59,8 @@ export async function enablePush(): Promise<PushResult> {
   try {
     const permission = await Notification.requestPermission();
     if (permission !== "granted") return "denied";
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await pushRegistration();
+    if (!reg) return "failed";
     const existing = await reg.pushManager.getSubscription();
     const sub =
       existing ??
@@ -53,7 +77,13 @@ export async function enablePush(): Promise<PushResult> {
         keys: json.keys,
       }),
     });
-    return res.ok ? "ok" : "failed";
+    if (!res.ok) {
+      // Do not leave a browser subscription that the server does not know
+      // about; the next attempt should start clean.
+      await sub.unsubscribe().catch(() => undefined);
+      return "failed";
+    }
+    return "ok";
   } catch {
     return "failed";
   }
@@ -63,14 +93,16 @@ export async function enablePush(): Promise<PushResult> {
 export async function disablePush(): Promise<PushResult> {
   if (!pushSupported()) return "unsupported";
   try {
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await pushRegistration();
+    if (!reg) return "failed";
     const sub = await reg.pushManager.getSubscription();
     if (!sub) return "ok";
-    await fetch("/api/push/subscribe", {
+    const res = await fetch("/api/push/subscribe", {
       method: "DELETE",
       headers: { "Content-Type": "application/json", ...(await authHeaders()) },
       body: JSON.stringify({ endpoint: sub.endpoint }),
     });
+    if (!res.ok) return "failed";
     await sub.unsubscribe();
     return "ok";
   } catch {

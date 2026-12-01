@@ -121,11 +121,15 @@ export default function CookMode({
           {current.meal.description && (
             <p className="mt-4 text-xl leading-relaxed">{current.meal.description}</p>
           )}
-          {current.meal.calories > 0 && (
-            <p className="mt-2 text-sm font-bold text-sun-deep">
-              ~{current.meal.calories} kcal per serving · estimate
-            </p>
-          )}
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold text-sun-deep">
+            <span>
+              {plan.request.servings} {plan.request.servings === 1 ? "serving" : "servings"}
+            </span>
+            {current.meal.prepMinutes > 0 && <span>{current.meal.prepMinutes} min</span>}
+            {current.meal.calories > 0 && (
+              <span>~{current.meal.calories} kcal per serving · estimate</span>
+            )}
+          </div>
           {current.meal.usedAvailableIngredients.length > 0 && (
             <div className="mt-6">
               <h2 className="text-sm font-bold">From your pantry</h2>
@@ -140,6 +144,31 @@ export default function CookMode({
                 ))}
               </ul>
             </div>
+          )}
+          {(current.meal.ingredients?.length ?? 0) > 0 && (
+            <section className="mt-7" aria-label="Ingredients">
+              <h2 className="font-display text-2xl font-semibold">Ingredients</h2>
+              <ul className="mt-3 space-y-2 text-lg leading-relaxed">
+                {current.meal.ingredients.map((ingredient) => (
+                  <li key={ingredient} className="flex gap-3 border-b border-line pb-2 last:border-0">
+                    <span aria-hidden="true" className="text-mute">
+                      ·
+                    </span>
+                    <span>{ingredient}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {(current.meal.steps?.length ?? 0) > 0 && (
+            <section className="mt-7" aria-label="Method">
+              <h2 className="font-display text-2xl font-semibold">Method</h2>
+              <ol className="mt-3 list-decimal space-y-3 pl-6 text-lg leading-relaxed">
+                {current.meal.steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </section>
           )}
           <p className="mt-8 text-sm text-mute">
             AI-generated plan. Read the full recipe before cooking and taste as you go.

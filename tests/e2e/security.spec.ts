@@ -2,9 +2,8 @@ import { expect, test } from "@playwright/test";
 
 /*
  * S6 and S8 in SECURITY.md. Feedback needs a signed-in cook (the insert policy
- * is authenticated-only), and the service worker is only allowed to shelf the
- * five public routes, so no signed-in screen can survive sign-out on a shared
- * phone.
+ * is authenticated-only). The service worker shelves client-rendered kitchen
+ * shells, never API responses, and sign-out clears the cache.
  */
 
 test("feedback asks a guest to sign in instead of showing the form", async ({ page }) => {
@@ -15,35 +14,33 @@ test("feedback asks a guest to sign in instead of showing the form", async ({ pa
   await expect(page.getByLabel("Message")).toHaveCount(0);
 });
 
-test("the service worker only caches public pages", async ({ request }) => {
+test("the service worker shelves kitchen shells but not account pages", async ({ request }) => {
   const res = await request.get("/sw.js");
   expect(res.ok()).toBe(true);
   const source = await res.text();
 
   expect(source).toMatch(/const CACHE = "coci-[a-z0-9]+"/);
   expect(source).not.toContain("__BUILD_VERSION__");
-  expect(source).toContain("PUBLIC_PAGES");
+  expect(source).not.toContain("__BUILD_ASSETS__");
+  expect(source).toContain("const BUILD_ASSETS =");
+  expect(source).toContain("APP_PAGES");
+  expect(source).toContain("SIGNED_IN_SHELLS");
   expect(source).toContain('"/login"');
   expect(source).toContain("no-store");
   expect(source).toContain("private");
   expect(source).toContain("coci:clear-cache");
 
-  // None of the signed-in screens may sit in PUBLIC_PAGES. Other references
-  // (the push click target, for example) are allowed.
-  const allowlist = source
-    .split("\n")
-    .find((line) => line.trimStart().startsWith("const PUBLIC_PAGES"));
-  expect(allowlist).toBeTruthy();
-  for (const route of [
-    "profile",
-    "settings",
-    "saved",
-    "recipes",
-    "pantry",
-    "friends",
-    "notifications",
-    "groceries",
-  ]) {
+  // Kitchen shells may sit offline. Account screens stay network-only.
+  const allowlist = source.match(/const PAGES = \[([\s\S]*?)\];/)?.[1] ?? "";
+  expect(allowlist).not.toBe("");
+  for (const route of ["saved", "pantry", "groceries", "recipes", "offline"]) {
+    expect(allowlist).toContain(`"/${route}"`);
+  }
+  for (const route of ["profile", "settings", "friends", "notifications"]) {
     expect(allowlist).not.toContain(`"/${route}"`);
+  }
+  const signedIn = source.match(/const SIGNED_IN_SHELLS = new Set\(\[([\s\S]*?)\]\);/)?.[1] ?? "";
+  for (const route of ["saved", "pantry", "groceries", "recipes"]) {
+    expect(signedIn).toContain(`"/${route}"`);
   }
 });

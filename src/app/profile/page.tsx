@@ -24,7 +24,10 @@ import {
   Heart,
   Lock,
   LogOut,
+  NotebookPen,
+  PackageOpen,
   Settings,
+  ShoppingCart,
   Users,
 } from "lucide-react";
 
@@ -366,6 +369,9 @@ export default function ProfilePage() {
         {/* Rows, not cards: every account action is one thumb tall. */}
         <section className="mt-2 border-t border-line" aria-label="Account">
           {[
+            { href: "/pantry", label: "Pantry", Icon: PackageOpen },
+            { href: "/groceries", label: "Groceries", Icon: ShoppingCart },
+            { href: "/recipes", label: "My recipes", Icon: NotebookPen },
             { href: "/settings", label: "Account settings", Icon: Settings },
             { href: "/friends", label: "My comares", Icon: Users },
             { href: "/help", label: "Help and feedback", Icon: CircleHelp },

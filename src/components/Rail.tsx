@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSaveData } from "@/lib/use-save-data";
+import { t, useLang, type CopyKey } from "@/lib/i18n";
 import {
   ChefHat,
   ClipboardList,
@@ -22,41 +23,42 @@ import {
  * sizes, so they are not repeated here.
  */
 const GROUPS: {
-  heading: string;
-  items: { href: string; label: string; Icon: typeof ChefHat }[];
+  headingKey: CopyKey;
+  items: { href: string; labelKey: CopyKey; Icon: typeof ChefHat }[];
 }[] = [
   {
-    heading: "Cook",
+    headingKey: "cook",
     items: [
-      { href: "/", label: "Plan", Icon: NotebookPen },
-      { href: "/saved", label: "Kitchen", Icon: ChefHat },
-      { href: "/groceries", label: "Groceries", Icon: ShoppingCart },
-      { href: "/pantry", label: "Pantry", Icon: PackageOpen },
+      { href: "/", labelKey: "plan", Icon: NotebookPen },
+      { href: "/saved", labelKey: "kitchen", Icon: ChefHat },
+      { href: "/groceries", labelKey: "groceries", Icon: ShoppingCart },
+      { href: "/pantry", labelKey: "pantry", Icon: PackageOpen },
     ],
   },
   {
-    heading: "Recipes",
-    items: [{ href: "/recipes", label: "My Recipes", Icon: ClipboardList }],
+    headingKey: "recipesGroup",
+    items: [{ href: "/recipes", labelKey: "myRecipes", Icon: ClipboardList }],
   },
   {
-    heading: "Together",
+    headingKey: "together",
     items: [
-      { href: "/community", label: "Community", Icon: Users },
-      { href: "/search", label: "Search", Icon: Search },
-      { href: "/assistant", label: "Chef Pan", Icon: MessagesSquare },
+      { href: "/community", labelKey: "community", Icon: Users },
+      { href: "/search", labelKey: "search", Icon: Search },
+      { href: "/assistant", labelKey: "chefPan", Icon: MessagesSquare },
     ],
   },
   {
-    heading: "You",
+    headingKey: "you",
     items: [
-      { href: "/help", label: "Help & Feedback", Icon: CircleHelp },
-      { href: "/settings", label: "Settings", Icon: Settings },
+      { href: "/help", labelKey: "help", Icon: CircleHelp },
+      { href: "/settings", labelKey: "settings", Icon: Settings },
     ],
   },
 ];
 
 export default function Rail() {
   const pathname = usePathname();
+  const lang = useLang();
   const saveData = useSaveData();
 
   return (
@@ -65,12 +67,12 @@ export default function Rail() {
       className="fixed top-16 bottom-0 left-0 z-30 hidden w-60 flex-col overflow-y-auto border-r border-line bg-paper px-3 py-5 lg:flex"
     >
       {GROUPS.map((group) => (
-        <div key={group.heading} className="mb-4">
+        <div key={group.headingKey} className="mb-4">
           <p className="px-3 pb-1 text-[11px] font-bold tracking-widest text-mute uppercase">
-            {group.heading}
+            {t(group.headingKey, lang)}
           </p>
           <ul className="flex flex-col gap-0.5">
-            {group.items.map(({ href, label, Icon }) => {
+            {group.items.map(({ href, labelKey, Icon }) => {
               const active =
                 href === "/" ? pathname === "/" : pathname.startsWith(href);
               return (
@@ -86,7 +88,7 @@ export default function Rail() {
                     }`}
                   >
                     <Icon className="size-4" aria-hidden="true" />
-                    {label}
+                    {t(labelKey, lang)}
                   </Link>
                 </li>
               );

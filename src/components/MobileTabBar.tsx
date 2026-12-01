@@ -7,22 +7,24 @@ import { CookingPot, Notebook, Users, Search, CircleUser } from "lucide-react";
 import { getSignedInUserId } from "@/lib/plans";
 import { subscribeToNotifications, unreadCount } from "@/lib/notifications";
 import { useSaveData } from "@/lib/use-save-data";
+import { t, useLang, type CopyKey } from "@/lib/i18n";
 
 /**
  * The phone bar: five thumb-reach tabs, icon over label, the one you are on
  * marked with aria-current, a full-width top edge and a heavier icon. Same
  * destinations and labels as the desktop rail, so the two never disagree.
  */
-const TABS = [
-  { href: "/community", label: "Community", icon: Users },
-  { href: "/search", label: "Search", icon: Search },
-  { href: "/", label: "Plan", icon: CookingPot },
-  { href: "/saved", label: "Kitchen", icon: Notebook },
-  { href: "/profile", label: "Profile", icon: CircleUser },
-] as const;
+const TABS: { href: string; labelKey: CopyKey; icon: typeof Users }[] = [
+  { href: "/community", labelKey: "community", icon: Users },
+  { href: "/search", labelKey: "search", icon: Search },
+  { href: "/", labelKey: "plan", icon: CookingPot },
+  { href: "/saved", labelKey: "kitchen", icon: Notebook },
+  { href: "/profile", labelKey: "profile", icon: CircleUser },
+];
 
 export default function MobileTabBar() {
   const pathname = usePathname();
+  const lang = useLang();
   const saveData = useSaveData();
   const [unread, setUnread] = useState(0);
 
@@ -86,7 +88,7 @@ export default function MobileTabBar() {
                   strokeWidth={active ? 2.5 : 1.9}
                   aria-hidden="true"
                 />
-                <span>{tab.label}</span>
+                <span>{t(tab.labelKey, lang)}</span>
                 {tab.href === "/profile" && unread > 0 && (
                   <span
                     aria-hidden="true"

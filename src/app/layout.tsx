@@ -116,6 +116,7 @@ const themeInit = `
     var t = localStorage.getItem("pantrypal.theme");
     if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    if (localStorage.getItem("coci.lang") === "tl") document.documentElement.lang = "tl";
   } catch (e) {}
 })();
 `;

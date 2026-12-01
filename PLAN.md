@@ -53,22 +53,35 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 62 | Notification inbox pages beyond the first 60 without skipping or duplicating rows | `/notifications` | `loadInbox()` `(created_at, id)` cursor, "Load older pings" | done |
 | 63 | Explicit erasure coverage for blocked cooks and follow requests | Settings danger zone | `20261202_account_erasure_coverage.sql` | done |
 | 64 | Public site URL and Turnstile site key ready for local and Vercel builds | `.env.local`, `vercel.json` | secret verified with Cloudflare; hosted CAPTCHA switch still needs dashboard access | done in code, dashboard step pending |
+| 65 | Every planned meal is a complete recipe, not just a dish name | `/`, saved plan, shared plan, Cook mode | Gemini schema + `parsePlanResult` prep time, ingredients, method | done |
+| 66 | Phone access to Pantry, Groceries and My Recipes | profile account rows | existing pages, three new links | done |
+| 67 | Real offline PWA instead of a cached-public-pages-only shell | `public/sw.js`, `scripts/build-sw.mjs`, `ServiceWorker`, `/offline` | kitchen-shell allowlist, `postbuild` asset precache, offline fallback by path, installability check | done |
+| 68 | Group saved boards into private named shelves | `/saved` ToTryShelf | existing `lib/collections.ts` helpers and `board_collections` tables | done |
+| 69 | Remove the unmounted barcode control and duplicate offline queue | tree | PRD v1 non-goal; live queue is `sync-queue.ts` | done |
+| 70 | Mount the existing Tagalog shell dictionary | Settings language switch, tab bar, rail, account menu, offline notice | `lib/i18n.ts` device preference | done for shell copy; native review pending |
+| 71 | Complete web push delivery | `sw.js` push handler, Settings switch, `/api/push/notify` | VAPID, service-role sender, authenticated Supabase webhook, allowlisted push endpoints | done in code; hosted keys and webhook are deployment configuration |
 
 ## Checks run
 
 - `npx tsc --noEmit` passes clean.
 - `npx eslint .` passes with no errors and no warnings.
-- `npm run build` passes, all 34 routes prerender or server-render.
-- `npx playwright test`: the public suite (33 tests) passes against the dev
-  server, including the AI input gate, signed-out API 401s, board/detail, guest
-  chat and friends gates, CSP, desktop and phone layouts, manifest, release,
-  and security specs. The 11 auth-dependent tests are blocked because the
-  hosted Supabase project has CAPTCHA enabled and headless Chromium cannot mint
-  a Turnstile token; this is an environment blocker, not an app assertion
-  failure.
+- `npm run test:unit` passes 16/16, including the new push-endpoint cases.
+- `npm run build` passes, all 35 routes prerender or server-render with 80
+  precached assets.
+- `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities.
+- HTTP smoke on the production build: `/` and `/api/health` return 200; the AI,
+  import and push-subscribe routes return 401 without a session; push-notify
+  returns 503 until its webhook secret is configured.
+- The last full public Playwright run passed 33 tests against the dev server.
+  The 11 auth-dependent tests are blocked because the hosted Supabase project
+  has CAPTCHA enabled and headless Chromium cannot mint a Turnstile token; this
+  is an environment blocker, not an app assertion failure. The suite was not
+  rerun for the dependency/database pass.
 - SQL read back from Supabase: `shared_plans.tags`, `shared_plans.view_count`,
   `bump_post_view()`, `pantry_items` and `grocery_checks`, each with row-level
-  security policies for select, insert, update and delete.
+  security policies for select, insert, update and delete. The 1 December
+  migrations were applied and the board-visibility policy, four indexes,
+  erasure function and destructive-grant revoke were read back.
 
 The Supabase project was found paused and was restored before any database
 work, which is why signed-in screens looked empty beforehand.

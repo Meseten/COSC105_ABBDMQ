@@ -126,13 +126,18 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
                 {meal.description && (
                   <p className="mt-1 text-base text-mute">{meal.description}</p>
                 )}
-                {meal.calories > 0 && (
-                  <p className="mt-1 text-xs font-bold text-sun-deep">
-                    ~{meal.calories} kcal per serving · estimate
-                  </p>
-                )}
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold text-sun-deep">
+                  <span>
+                    {plan.request.servings} {plan.request.servings === 1 ? "serving" : "servings"}
+                  </span>
+                  {meal.prepMinutes > 0 && <span>{meal.prepMinutes} min</span>}
+                  {meal.calories > 0 && <span>~{meal.calories} kcal per serving · estimate</span>}
+                </div>
                 {meal.usedAvailableIngredients.length > 0 && (
-                  <p className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold tracking-wide text-mute uppercase">
+                      From your pantry
+                    </span>
                     {meal.usedAvailableIngredients.map((ing) => (
                       <span
                         key={ing}
@@ -141,7 +146,40 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
                         {ing}
                       </span>
                     ))}
-                  </p>
+                  </div>
+                )}
+                {((meal.ingredients?.length ?? 0) > 0 || (meal.steps?.length ?? 0) > 0) && (
+                  <div className="mt-3 grid gap-4 rounded-sm bg-paper-deep p-3 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:p-4">
+                    {(meal.ingredients?.length ?? 0) > 0 && (
+                      <section aria-label={`${meal.name} ingredients`}>
+                        <h5 className="text-[11px] font-bold tracking-wide text-sun-deep uppercase">
+                          Ingredients
+                        </h5>
+                        <ul className="mt-1.5 space-y-1 text-sm leading-relaxed">
+                          {meal.ingredients.map((ingredient) => (
+                            <li key={ingredient} className="flex gap-2">
+                              <span aria-hidden="true" className="text-mute">
+                                ·
+                              </span>
+                              <span>{ingredient}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+                    {(meal.steps?.length ?? 0) > 0 && (
+                      <section aria-label={`${meal.name} method`}>
+                        <h5 className="text-[11px] font-bold tracking-wide text-sun-deep uppercase">
+                          Method
+                        </h5>
+                        <ol className="mt-1.5 list-decimal space-y-1.5 pl-4 text-sm leading-relaxed">
+                          {meal.steps.map((step) => (
+                            <li key={step}>{step}</li>
+                          ))}
+                        </ol>
+                      </section>
+                    )}
+                  </div>
                 )}
               </li>
             );

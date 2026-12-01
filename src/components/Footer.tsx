@@ -21,6 +21,9 @@ export default function Footer() {
           <Link href="/help" className="hover:text-herb">
             Help
           </Link>
+          <Link href="/settings" className="hover:text-herb">
+            Settings
+          </Link>
         </nav>
       </div>
     </footer>

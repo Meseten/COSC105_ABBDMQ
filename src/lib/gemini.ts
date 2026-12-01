@@ -23,6 +23,7 @@ Additional rules:
 - mealPlan covers exactly the requested number of days, numbered 1..N, and each day has all three meals: breakfast, lunch, dinner.
 - Respect dietary rules and the avoid list; never suggest anything that breaks them.
 - Give each meal a specific, cookable dish name (not a category) and a one-sentence description.
+- Every meal must include a complete recipe. prepMinutes is the realistic total prep and cook time; ingredients lists every component with a quantity scaled to the requested servings (including pantry items), and steps is the ordered method a beginner can follow without guessing.
 - usedAvailableIngredients lists only the items from the pantry that meal actually uses; use [] when it is none.
 - calories is a rough per-serving estimate in kcal, rounded to the nearest 10, or 0 when unsure.
 - Quantities in the shopping list must be realistic to buy in a Philippine public market or grocery, and estimatedCost is a rough metro-Manila peso price per item in PHP.
@@ -58,8 +59,19 @@ function responseSchema(): object {
       description: str,
       usedAvailableIngredients: { type: "array", items: str },
       calories: { type: "integer" },
+      prepMinutes: { type: "integer" },
+      ingredients: { type: "array", items: str },
+      steps: { type: "array", items: str },
     },
-    required: ["name", "description", "usedAvailableIngredients", "calories"],
+    required: [
+      "name",
+      "description",
+      "usedAvailableIngredients",
+      "calories",
+      "prepMinutes",
+      "ingredients",
+      "steps",
+    ],
   };
   return {
     type: "object",
@@ -255,6 +267,9 @@ export async function generatePlan(request: PlanRequest): Promise<MealPlanResult
           generationConfig: {
             responseMimeType: "application/json",
             responseSchema: responseSchema(),
+            // A full week of complete recipes is much larger than the old
+            // name-and-description output; leave room so JSON is not cut off.
+            maxOutputTokens: 16384,
             // No fixed seed: regenerate should give the cook a different week.
             thinkingConfig: { thinkingLevel: "low" },
           },

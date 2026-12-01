@@ -11,11 +11,20 @@ import GroceryTrips from "@/components/GroceryTrips";
 import WeekGrid from "@/components/WeekGrid";
 import { deletePlan, loadPlans, planToText, setPinned } from "@/lib/plans";
 import { haptic } from "@/lib/haptics";
-import { Pin, Printer } from "lucide-react";
+import { Pin, Plus, Printer, X } from "lucide-react";
 import { sharePlan } from "@/lib/community";
 import { useSession } from "@/lib/auth";
 import { getSignedInUserId } from "@/lib/plans";
 import { loadSavedBoards, unsaveBoard } from "@/lib/saves";
+import {
+  addToCollection,
+  collectionPostIds,
+  createCollection,
+  deleteCollection,
+  loadCollections,
+  removeFromCollection,
+  type BoardCollection,
+} from "@/lib/collections";
 import { photoProblem, uploadPhoto } from "@/lib/photos";
 import { BOARD_TAGS, TAG_LIMIT } from "@/lib/tags";
 import type { PublicPlan } from "@/lib/community";
@@ -48,16 +57,34 @@ function ToTryShelf() {
   const [rows, setRows] = useState<PublicPlan[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [uid, setUid] = useState<string | null>(null);
+  const [shelves, setShelves] = useState<BoardCollection[]>([]);
+  const [activeShelf, setActiveShelf] = useState<string | null>(null);
+  const [shelfIds, setShelfIds] = useState<Set<string> | null>(null);
+  const [loadingShelf, setLoadingShelf] = useState(false);
+  const [newShelf, setNewShelf] = useState("");
+  const [creatingShelf, setCreatingShelf] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    void getSignedInUserId().then(async (uid: string | null) => {
-      if (uid && alive) {
-        const page = await loadSavedBoards(uid);
+    void getSignedInUserId().then(async (signedInId: string | null) => {
+      if (!alive) return;
+      setUid(signedInId);
+      if (!signedInId) {
+        setRows([]);
+        return;
+      }
+      try {
+        const [page, collections] = await Promise.all([
+          loadSavedBoards(signedInId),
+          loadCollections(signedInId),
+        ]);
+        if (!alive) return;
         setRows(page.rows);
         setNextCursor(page.nextCursor);
-      } else if (alive) {
-        setRows([]);
+        setShelves(collections);
+      } catch {
+        if (alive) setRows([]);
       }
     });
     return () => {
@@ -65,12 +92,40 @@ function ToTryShelf() {
     };
   }, []);
 
+  // The shelf filter needs its own item ids; reload when a shelf is picked or
+  // another page of saved boards arrives.
+  useEffect(() => {
+    if (!activeShelf || !uid) {
+      setShelfIds(null);
+      setLoadingShelf(false);
+      return;
+    }
+    let alive = true;
+    setLoadingShelf(true);
+    void collectionPostIds(activeShelf, uid)
+      .then((ids) => {
+        if (alive) setShelfIds(new Set(ids));
+      })
+      .catch(() => {
+        if (alive) {
+          setShelfIds(new Set());
+          toast.error("Could not open that shelf.");
+        }
+      })
+      .finally(() => {
+        if (alive) setLoadingShelf(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeShelf, uid, rows]);
+
   const loadMore = async () => {
-    const uid = await getSignedInUserId();
-    if (!uid || !nextCursor || loadingMore) return;
+    const ownerId = await getSignedInUserId();
+    if (!ownerId || !nextCursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const page = await loadSavedBoards(uid, nextCursor);
+      const page = await loadSavedBoards(ownerId, nextCursor);
       setRows((cur) => [...(cur ?? []), ...page.rows]);
       setNextCursor(page.nextCursor);
     } catch {
@@ -79,6 +134,78 @@ function ToTryShelf() {
       setLoadingMore(false);
     }
   };
+
+  const refreshShelves = async () => {
+    if (!uid) return;
+    setShelves(await loadCollections(uid));
+  };
+
+  const selectShelf = (id: string | null) => {
+    setActiveShelf(id);
+    setShelfIds(null);
+    setLoadingShelf(Boolean(id));
+  };
+
+  const createShelf = async () => {
+    const name = newShelf.trim();
+    if (!uid || !name || creatingShelf) return;
+    setCreatingShelf(true);
+    try {
+      const shelf = await createCollection(uid, name);
+      setShelves((current) => [shelf, ...current]);
+      setNewShelf("");
+      toast.success(`“${shelf.name}” is ready.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not create the shelf.");
+    } finally {
+      setCreatingShelf(false);
+    }
+  };
+
+  const removeShelf = async (shelf: BoardCollection) => {
+    if (!uid) return;
+    try {
+      await deleteCollection(shelf.id, uid);
+      setShelves((current) => current.filter((item) => item.id !== shelf.id));
+      if (activeShelf === shelf.id) selectShelf(null);
+      toast.success("Shelf removed.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not remove the shelf.");
+    }
+  };
+
+  const addToShelf = async (postId: string, shelfId: string) => {
+    if (!uid || !shelfId) return;
+    try {
+      await addToCollection(shelfId, postId, uid);
+      await refreshShelves();
+      if (activeShelf === shelfId) {
+        setShelfIds((current) => new Set([...(current ?? []), postId]));
+      }
+      toast.success("Added to shelf.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not add that board.");
+    }
+  };
+
+  const removeFromShelf = async (postId: string) => {
+    if (!uid || !activeShelf) return;
+    try {
+      await removeFromCollection(activeShelf, postId, uid);
+      await refreshShelves();
+      setShelfIds((current) => {
+        const next = new Set(current ?? []);
+        next.delete(postId);
+        return next;
+      });
+      toast.success("Removed from shelf.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not remove that board.");
+    }
+  };
+
+  const shelfName = shelves.find((shelf) => shelf.id === activeShelf)?.name ?? "shelf";
+  const visibleRows = rows === null ? null : shelfIds ? rows.filter((row) => shelfIds.has(row.id)) : rows;
 
   if (rows === null) return null;
   if (rows.length === 0 && !nextCursor) return null;
@@ -89,8 +216,109 @@ function ToTryShelf() {
       <p className="mt-1 text-xs text-mute">
         Other cooks you saved while browsing the community board.
       </p>
+      <section className="mt-5 border-t border-line pt-4" aria-label="Shelves">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-display text-lg font-semibold">Shelves</h3>
+          <span className="text-[11px] text-mute">
+            {shelves.length === 0
+              ? "Private to you"
+              : `${shelves.length} shelf${shelves.length === 1 ? "" : "s"}`}
+          </span>
+        </div>
+        <p className="mt-0.5 text-xs text-mute">
+          Group the boards you want to cook together. Shelves are private to your account.
+        </p>
+        <div
+          role="group"
+          aria-label="Filter saved boards by shelf"
+          className="mt-2 flex flex-wrap gap-1.5"
+        >
+          <button
+            type="button"
+            aria-pressed={activeShelf === null}
+            onClick={() => selectShelf(null)}
+            className={`min-h-8 rounded-full px-3 text-xs font-bold transition-colors ${
+              activeShelf === null
+                ? "bg-herb text-paper"
+                : "bg-paper-deep text-ink-soft hover:text-herb"
+            }`}
+          >
+            All saved
+          </button>
+          {shelves.map((shelf) => {
+            const active = activeShelf === shelf.id;
+            return (
+              <span
+                key={shelf.id}
+                className={`inline-flex items-center overflow-hidden rounded-full ${
+                  active ? "bg-herb text-paper" : "bg-paper-deep text-ink-soft"
+                }`}
+              >
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => selectShelf(shelf.id)}
+                  className={`min-h-8 pr-1.5 pl-3 text-xs font-bold transition-colors ${
+                    active ? "text-paper" : "hover:text-herb"
+                  }`}
+                >
+                  {shelf.name}{" "}
+                  <span className={active ? "text-paper/70" : "text-mute"}>{shelf.count}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${shelf.name}`}
+                  onClick={() => void removeShelf(shelf)}
+                  className={`flex size-8 items-center justify-center transition-colors ${
+                    active ? "hover:bg-paper/15" : "hover:bg-ink/5 hover:text-brake"
+                  }`}
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            );
+          })}
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void createShelf();
+          }}
+          className="mt-2 flex gap-2"
+        >
+          <label htmlFor="new-shelf" className="sr-only">
+            New shelf name
+          </label>
+          <input
+            id="new-shelf"
+            type="text"
+            value={newShelf}
+            maxLength={40}
+            onChange={(e) => setNewShelf(e.target.value)}
+            placeholder="New shelf, e.g. weeknights"
+            className="h-9 min-w-0 flex-1 rounded-full border border-line bg-card px-3 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={creatingShelf || newShelf.trim().length === 0}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-herb px-3 text-xs font-bold text-paper transition-opacity active:opacity-70 disabled:opacity-50"
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            Add shelf
+          </button>
+        </form>
+      </section>
+      {loadingShelf ? (
+        <p className="mt-4 text-sm text-mute">
+          <span className="simmer">Opening {shelfName}...</span>
+        </p>
+      ) : visibleRows && visibleRows.length === 0 ? (
+        <p className="mt-4 border-t border-line pt-4 text-sm text-mute">
+          No boards on this shelf yet. Pick “All saved” and add one below.
+        </p>
+      ) : (
       <ul className="mt-1 divide-y divide-line border-t border-line">
-        {rows.map((b) => (
+        {visibleRows?.map((b) => (
           <li key={b.id} className="flex items-center justify-between gap-3 py-3">
             <div className="min-w-0">
               <Link
@@ -104,25 +332,71 @@ function ToTryShelf() {
                 ~{pesos(b.plan.financialSummary.totalEstimatedCost)}
               </p>
             </div>
-            <button
-              type="button"
-              aria-label={`Drop ${b.title} from the shelf`}
-              onClick={async () => {
-                try {
-                  const uid = await getSignedInUserId();
-                  if (uid) await unsaveBoard(b.id, uid);
-                  setRows((prev) => (prev ?? []).filter((r) => r.id !== b.id));
-                } catch {
-                  /* shelf just keeps it this time */
-                }
-              }}
-              className="min-h-8 shrink-0 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-brake"
-            >
-              Drop
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {shelves.length > 0 &&
+                (activeShelf ? (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${b.title} from ${shelfName}`}
+                    onClick={() => void removeFromShelf(b.id)}
+                    className="min-h-8 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-herb"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <select
+                    aria-label={`Add ${b.title} to a shelf`}
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) void addToShelf(b.id, e.target.value);
+                    }}
+                    className="h-8 max-w-[8.5rem] rounded-full border border-line bg-card px-2 text-xs font-bold text-mute"
+                  >
+                    <option value="">Add to shelf</option>
+                    {shelves.map((shelf) => (
+                      <option key={shelf.id} value={shelf.id}>
+                        {shelf.name}
+                      </option>
+                    ))}
+                  </select>
+                ))}
+              <button
+                type="button"
+                aria-label={`Drop ${b.title} from the shelf`}
+                onClick={async () => {
+                  try {
+                    const ownerId = await getSignedInUserId();
+                    if (ownerId) {
+                      await unsaveBoard(b.id, ownerId);
+                      // A saved board can also sit on several shelves; drop
+                      // those rows too so counts never point at a missing save.
+                      await Promise.all(
+                        shelves.map((shelf) =>
+                          removeFromCollection(shelf.id, b.id, ownerId).catch(() => {}),
+                        ),
+                      );
+                      await refreshShelves();
+                    }
+                    setRows((prev) => (prev ?? []).filter((r) => r.id !== b.id));
+                    setShelfIds((current) => {
+                      if (!current) return current;
+                      const next = new Set(current);
+                      next.delete(b.id);
+                      return next;
+                    });
+                  } catch {
+                    /* shelf just keeps it this time */
+                  }
+                }}
+                className="min-h-8 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-brake"
+              >
+                Drop
+              </button>
+            </div>
           </li>
         ))}
       </ul>
+      )}
       {nextCursor && (
         <button
           type="button"

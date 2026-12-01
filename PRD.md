@@ -90,8 +90,8 @@ Scenarii covered by the feature list:
 ### 4.3 Plan display
 
 - Index-card day tabs (keyboard-operable, `tablist` semantics).
-- Per meal: type and prep time, description, 3 to 5 numbered steps, pantry
-  items it uses.
+- Per meal: type, servings, prep time, description, quantified ingredients,
+  3 to 8 numbered steps and the pantry items it uses.
 - Shopping list grouped by category with strike-through ticks and a cart
   counter.
 - Budget verdict labeled as an AI estimate.
@@ -110,9 +110,9 @@ Scenarii covered by the feature list:
 
 - **Web app manifest**: name, standalone display, theme colors, 192/512 and
   maskable icons; installable per Chromium and Safari criteria.
-- **Service worker**: versioned caches; network-first navigation with cache
-  and `/offline` fallbacks; cache-first for immutable assets; runtime cache
-  for other GETs; `skipWaiting` message channel.
+- **Service worker**: versioned caches; precached kitchen shells and hashed
+  build assets; `/offline` fallback by pathname; account screens stay
+  network-only; `skipWaiting` message channel.
 - **Install prompt** surfaces when the browser offers it (`beforeinstallprompt`)
   and hides once standalone.
 - **Responsive design**: mobile-first layout that scales to desktop, verified
@@ -124,7 +124,7 @@ Scenarii covered by the feature list:
 
 - **Frontend and backend**: single Next.js (App Router) codebase, TypeScript,
   Tailwind CSS v4. React 19.
-- **Secrete-free API design**: the browser posts the pantry to `/api/plan`;
+- **Secret-free API design**: the browser posts the pantry to `/api/plan`;
   only the Node runtime route reads `GEMINI_API_KEY` and talks to Google's
   endpoint. The key never reaches the client bundle.
 - **Database**: Supabase (PostgreSQL) with email/password, magic-link and
@@ -140,8 +140,9 @@ Scenarii covered by the feature list:
 - Keys only in environment variables; `.env.example` carries names alone.
 - Per-account AI quota and cooldown, verified bearer tokens and RLS on every
   user-owned table.
-- Supabase RLS restricts rows to the session owner (`auth.uid() = user_id`);
-  anon publishable credentials only.
+- Supabase RLS scopes personal rows to the session owner (`auth.uid() = user_id`);
+  public board and profile reads have their own policies, and writes stay
+  owner-scoped. The browser gets only the anon publishable credential.
 - Responsible AI: AI output is clearly attributed ("AI-generated; read a
   recipe fully before cooking"), budget figures labeled as estimates, no
   fabricated statistics or testimonials anywhere in the UI; refusal states
@@ -168,5 +169,5 @@ Scenarii covered by the feature list:
 ## 9. Dependencies and Setup
 
 See `README.md` for commands, `.env.example` for variable names, and
-`supabase/migrations/0001_meal_plans.sql` for the one table the cloud shelf
-needs.
+`supabase/README.md` for the full ordered migration list the cloud shelf and
+social features need.

@@ -3,7 +3,7 @@
 import { db } from "./db";
 import { grantPlanXp } from "./community";
 import { flushSyncQueue, queueSync, registerSyncExecutor, type SyncStatus } from "./sync-queue";
-import { planTitle, type MealPlanResult, type SavedPlan } from "./types";
+import { planTitle, type MealPlanResult, type PlannedMeal, type SavedPlan } from "./types";
 
 const LOCAL_KEY = "pantrypal.plans.v2";
 
@@ -333,7 +333,7 @@ export function planToText(saved: SavedPlan): string {
   const lines: string[] = [title, "".padEnd(Math.max(title.length, 20), "-"), ""];
   plan.mealPlan.forEach((day) => {
     lines.push(`Day ${day.day}`);
-    const slots: Array<[string, { name: string; description: string }]> = [
+    const slots: Array<[string, PlannedMeal]> = [
       ["Breakfast", day.meals.breakfast],
       ["Lunch", day.meals.lunch],
       ["Dinner", day.meals.dinner],
@@ -341,6 +341,15 @@ export function planToText(saved: SavedPlan): string {
     for (const [slot, meal] of slots) {
       lines.push(`  ${slot}: ${meal.name}`);
       if (meal.description) lines.push(`          ${meal.description}`);
+      if (meal.prepMinutes > 0) lines.push(`          Prep and cook: ${meal.prepMinutes} min`);
+      if ((meal.ingredients?.length ?? 0) > 0) {
+        lines.push("          Ingredients:");
+        for (const ingredient of meal.ingredients) lines.push(`            - ${ingredient}`);
+      }
+      if ((meal.steps?.length ?? 0) > 0) {
+        lines.push("          Method:");
+        meal.steps.forEach((step, index) => lines.push(`            ${index + 1}. ${step}`));
+      }
     }
     lines.push("");
   });

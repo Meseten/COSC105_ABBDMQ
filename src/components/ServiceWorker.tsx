@@ -49,7 +49,9 @@ export default function ServiceWorker() {
     };
 
     void navigator.serviceWorker
-      .register("/sw.js")
+      // Bypass the HTTP cache for the worker script so a deploy is noticed on
+      // the next visit instead of after the old worker ages out.
+      .register("/sw.js", { updateViaCache: "none" })
       .then((registration) => {
         if (registration.waiting) offerUpdate(registration);
         registration.addEventListener("updatefound", () => {

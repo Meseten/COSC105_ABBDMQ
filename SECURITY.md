@@ -1,7 +1,8 @@
 # coci security audit
 
-Audited 28 November 2026 against the live app (`cocicoci.vercel.app`), the
-local build, the Supabase project `jieisfwphaiwcdclcrtw`, and the repository.
+Audited 28 November 2026 and updated 1 December 2026 against the live app
+(`cocicoci.vercel.app`), the local build, the Supabase project
+`jieisfwphaiwcdclcrtw`, and the repository.
 
 **Scope:** authentication and sessions, row-level security and grants on every
 `public` table, storage bucket policy, security-definer functions, API route
@@ -10,9 +11,10 @@ dependency advisories.
 
 **Method:** read the source in `src/`, read the applied database state through
 read-only SQL (`pg_policies`, `pg_class.relacl`, `pg_attribute.attacl`,
-`pg_proc`), ran `npm audit --omit=dev`, and probed the sign-in flow end to end.
-No penetration test against third parties was performed, and no destructive
-statement was run.
+`pg_proc`), ran `npm audit --omit=dev`, applied the pending security migrations
+with the connected Supabase project and read the changed objects back, and
+probed the sign-in flow end to end. No penetration test against third parties
+was performed, and no destructive statement was run.
 
 ## Summary
 
@@ -31,7 +33,10 @@ statement was run.
 | S11 | Comment rows can be re-pointed at another post | Low | Fixed 29 Nov 2026 |
 | S12 | Rate-limit map grows without bound, IP is client-asserted | Low | Fixed 29 Nov 2026 |
 | S13 | Upstream provider error text is echoed to the browser | Low | Fixed 29 Nov 2026 |
-| S14 | The migration history omits the `plan_likes` read policy, follower/report indexes and the board-visibility rule | Low (reproducibility/privacy drift) | Filed 30 Nov 2026; apply `20261201_rls_index_audit.sql` and `20261202_account_erasure_coverage.sql` |
+| S14 | The migration history omits the `plan_likes` read policy, follower/report indexes and the board-visibility rule | Low (reproducibility/privacy drift) | Fixed 1 Dec 2026; applied and verified live |
+| S15 | A signed-in cook could store any HTTPS push endpoint, which the server later called during delivery | Medium (SSRF) | Fixed 1 Dec 2026 |
+| S16 | The public CSP report sink had no request budget | Low (log flooding) | Fixed 1 Dec 2026 |
+| S17 | React 19.1.0 was behind the 19.1.10 backport for the CVE-2026-126187 RSC transport fix; no `react-server-dom-*` package is installed and Next 15.5.29 bundles the patched copy | Hardening (defense in depth) | Updated 1 Dec 2026 (React 19.1.10) |
 
 The controls that hold up are listed under "What is already solid". The audit
 found no privilege-escalation path: `profiles.role`, `xp`, `plan_count` and
@@ -66,10 +71,14 @@ The fixes below went in, each read back after the fact:
 - `feedback_send_signed_in` replaced the public insert policy, so `anon` has
   no write path. `/help` shows guests the sign-in gate and the mailto address
   instead of a form that would fail. (S6)
-- `public/sw.js` is now `coci-v3`: only the five public routes (`/`,
-  `/community`, `/help`, `/login`, `/offline`) are cached at all, responses
-  marked `private` or `no-store` are skipped, and `signOut()` posts
-  `coci:clear-cache` so the next cook on a shared phone starts clean. (S8)
+- `public/sw.js` caches the client-rendered kitchen shells (`/`, `/saved`,
+  `/pantry`, `/groceries`, `/recipes`, `/community`, `/help`, `/login`,
+  `/offline`) plus the build's hashed static assets, so a saved plan opens
+  offline. The cached HTML contains no account rows; plans and pantry data
+  still come from Supabase/localStorage. `/profile`, `/settings`, `/friends`
+  and `/notifications` stay network-only. `signOut()` posts
+  `coci:clear-cache`, which deletes the four signed-in kitchen shells while
+  keeping the public shell and assets for the offline fallback. (S8)
 - Both API routes dropped their in-memory IP maps, so no unbounded
   per-process state and no client-asserted key remain. (S12)
 - `UPDATE` on `post_comments` is granted only on `body`, so `post_id`,
@@ -87,7 +96,7 @@ The fixes below went in, each read back after the fact:
   inline styles. `tests/e2e/csp.spec.ts` keeps the header enforced and nonced.
   (S7)
 
-Still open: S10, the human-solved CAPTCHA check and the hosted password settings described below.
+Still open: S10, web-push deployment configuration, the human-solved CAPTCHA check and the hosted password settings described below.
 
 ## Applied on 30 November 2026
 
@@ -254,13 +263,20 @@ Fix: do not cache navigations whose response has `Cache-Control` with
 `no-store`/`private`, or only cache a small allowlist (`/`, `/offline`), and
 clear the cache on sign-out.
 
-**Fixed 29 November 2026.** The cache moved to `coci-v3` and navigations are
-cached only for an explicit allowlist (`/`, `/community`, `/help`, `/login`,
-`/offline`), so profile, kitchen, recipes, pantry, friends, settings and the
-bell are network-only by construction rather than by header. Responses marked
-`private` or `no-store` are skipped too, and `signOut()` posts
-`coci:clear-cache` to the worker, which deletes every cache. Old caches are
-dropped on activate. `tests/e2e/security.spec.ts` keeps the allowlist honest.
+**Fixed 29 November 2026; revised 1 December 2026 for real offline use.** The
+first fix cached only five public routes and skipped every `private`/`no-store`
+response. That was safe, but it meant the installed app fell back to
+`/offline` as soon as the cook opened Kitchen, because Next marks all dynamic
+HTML `private, no-store`. The worker now shelves the client-rendered kitchen
+shells and the build's hashed assets. The shells contain no profile, plan or
+pantry rows; those still load from Supabase, with the existing localStorage
+fallback. Account screens stay network-only. `signOut()` posts
+`coci:clear-cache`, which removes the signed-in kitchen shells but keeps the
+public shell and assets, so the next cook still gets the offline page. Old
+caches are dropped on activate. `tests/e2e/security.spec.ts` keeps the
+allowlist and the clear-cache message honest; the production preview also
+verified that the four signed-in shells disappear while `/offline` and the
+asset cache stay.
 
 ### S9. Next.js advisory trio (Medium)
 
@@ -358,10 +374,10 @@ response body.
   dependency order (notifications, blocks, follow requests, follows, likes,
   reports, saves, collection items, comments, collaborators, chat, grocery data,
   plans, pantry, recipes, push subscriptions, AI counters, feedback) before
-  deleting the auth user. `20261202_account_erasure_coverage.sql` is filed to
-  add the explicit block and follow-request deletes for tables introduced after
-  the original function. Execute is revoked from `public`/`anon` and granted
-  only to `authenticated`.
+  deleting the auth user. `20261202_account_erasure_coverage.sql` was applied
+  on 1 December 2026 to add the explicit block and follow-request deletes for
+  tables introduced after the original function. Execute is revoked from
+  `public`/`anon` and granted only to `authenticated`.
 - **Community write caps.** A before-insert trigger counts the caller's rows in
   the last 24 hours on `shared_plans` (10), `post_comments` (80), `plan_likes`
   (300) and `comment_likes` (300). It runs security-definer so a direct table
@@ -486,6 +502,32 @@ response body.
   `authenticated`; the table's `actor_id <> user_id` check and every definer
   trigger's owner/actor guard independently reject a self-notification.
 
+## Applied on 1 December 2026
+
+- **Push delivery cannot be pointed inward.** `src/lib/push-endpoint.ts` accepts
+  only HTTPS endpoints on the known browser push services (FCM, Mozilla, WNS
+  and Apple), rejects credentials, non-443 ports, IP literals and lookalike
+  suffixes, and runs both when a subscription is stored and again before the
+  server sends. A bad row is deleted instead of called. The VAPID subject now
+  has no personal-email fallback: delivery stays off until `VAPID_SUBJECT` is
+  set. `src/lib/__tests__/push-endpoint.test.ts` covers the accepted services
+  and the localhost, private-IP, plaintext and lookalike cases.
+- **CSP reports are bounded.** `/api/csp-report` keeps the existing 16 KB cap
+  and now drops reports after 120 per minute per server instance, matching the
+  client-error sink, so a script cannot use the public report URL to flood the
+  logs.
+- **Dependencies.** `@supabase/supabase-js` 2.120.0, `jose` 6.2.19,
+  `lucide-react` 1.85.0, `tailwind-merge` 3.7.2,
+  `@vercel/speed-insights` 2.1.1 and Tailwind 4.3.5 are installed; the stale
+  musl-only Tailwind binary entry that broke glibc installs was removed.
+  `react` and `react-dom` are on 19.1.10, the 19.1 backport for the
+  CVE-2026-126187 RSC transport fix; no `react-server-dom-*` package is
+  installed, and Next 15.5.29 bundles the patched copy. This is defense in
+  depth rather than an exposed path. `next` stays on 15.5.29, the newest 15.5
+  patch. The open Dependabot PR 1 is a Next 16 / React 19.3 major migration and
+  is not merged without that migration.
+  `npm audit` and `npm audit --omit=dev` both report zero vulnerabilities.
+
 ## Before release
 
 1. S10 when there is time: a public profile view with only the display columns.
@@ -500,11 +542,13 @@ response body.
    **8**, turn on **Prevent use of leaked passwords** (HaveIBeenPwned; Pro plan
    required), and keep **Secure email change** on. Test that a known breached
    password is rejected and that changing an email needs both inbox links.
-5. Apply `20261201_rls_index_audit.sql` and
-   `20261202_account_erasure_coverage.sql`, then read back the new
-   `plan_likes_read` policy, the two `follows` indexes,
-   `reports_handled_created_idx` and the `delete_my_account` definition before
-   the next release.
+5. The two audit migrations were applied to the live project on 1 December
+   2026: `20261201_rls_index_audit.sql` and
+   `20261202_account_erasure_coverage.sql`. The live `shared_plans_read`
+   policy, `plan_likes_read` policy, four indexes and `delete_my_account`
+   definition were read back after applying. `20261201_revoke_destructive_grants.sql`
+   also removed table-wide `TRUNCATE`, `REFERENCES` and `TRIGGER` from `anon`
+   and `authenticated`.
 
 The statements left in this document are written to be reviewed and run one at
 a time in the Supabase SQL editor. The fixes marked applied above are live in
@@ -512,7 +556,7 @@ the project and mirrored in `supabase/migrations/20261129_deployment_hardening.s
 `20261130_account_erasure.sql` / `20261130_write_rate_limits.sql`, and the
 30 November privacy batch (`20261130_notifications_blocks_moderation.sql`,
 `20261130_notifications_insert_lockdown.sql`,
-`20261130_photo_mime_hardening.sql`), and the auth/export audit
-`20261201_rls_index_audit.sql` and `20261202_account_erasure_coverage.sql`,
-which are filed for application (not applied by this coding session), as of
-30 November 2026.
+`20261130_photo_mime_hardening.sql`). The auth/export audit
+`20261201_rls_index_audit.sql`, `20261202_account_erasure_coverage.sql` and
+`20261201_revoke_destructive_grants.sql` were applied to the live project on
+1 December 2026 and read back. No manual SQL remains pending for these findings.

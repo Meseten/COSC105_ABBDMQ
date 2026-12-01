@@ -17,6 +17,9 @@ const meal = (name: string) => ({
   description: "A test dish",
   usedAvailableIngredients: ["rice"],
   calories: 450,
+  prepMinutes: 25,
+  ingredients: ["1 cup rice", "1 egg"],
+  steps: ["Cook the rice.", "Fry the egg."],
 });
 
 describe("parsePlanResult", () => {
@@ -35,6 +38,8 @@ describe("parsePlanResult", () => {
 
     expect(result.mealPlan).toHaveLength(2);
     expect(result.mealPlan[0].meals.dinner.name).toBe("Tinola");
+    expect(result.mealPlan[0].meals.dinner.ingredients).toEqual(["1 cup rice", "1 egg"]);
+    expect(result.mealPlan[0].meals.dinner.steps).toHaveLength(2);
     expect(result.shoppingList[0].estimatedCost).toBe(60);
     expect(result.request).toEqual(request);
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
@@ -72,5 +77,27 @@ describe("parsePlanResult", () => {
         request,
       ),
     ).toThrow(/mostly empty/);
+  });
+
+  it("defaults recipe fields when an older plan omits them", () => {
+    const result = parsePlanResult(
+      {
+        mealPlan: [
+          {
+            day: 1,
+            meals: {
+              breakfast: { name: "Rice", description: "Plain rice" },
+              lunch: { name: "Egg", description: "Fried egg" },
+              dinner: { name: "Soup", description: "Vegetable soup" },
+            },
+          },
+        ],
+      },
+      request,
+    );
+
+    expect(result.mealPlan[0].meals.breakfast.prepMinutes).toBe(0);
+    expect(result.mealPlan[0].meals.breakfast.ingredients).toEqual([]);
+    expect(result.mealPlan[0].meals.breakfast.steps).toEqual([]);
   });
 });

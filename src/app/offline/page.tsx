@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 export default function OfflinePage() {
   const [online, setOnline] = useState(true);
@@ -26,15 +27,23 @@ export default function OfflinePage() {
       <p className="mt-2 text-sm text-mute">
         {online
           ? "The connection is back. Reload to pick up where you left off."
-          : "You are offline. Pages you already opened still work. New plans and the community board need a connection."}
+          : "You are offline. Saved plans and the kitchen screens on this device still open; new plans and the community board need a connection."}
       </p>
-      <button
-        type="button"
-        onClick={() => window.location.reload()}
-        className="mt-6 min-h-11 rounded-sm bg-herb px-5 py-3 text-sm font-bold text-paper"
-      >
-        Try again
-      </button>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <Link
+          href="/saved"
+          className="inline-flex min-h-11 items-center rounded-sm bg-herb px-5 py-3 text-sm font-bold text-paper"
+        >
+          Open my kitchen
+        </Link>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="min-h-11 rounded-sm border border-line px-5 py-3 text-sm font-bold text-mute"
+        >
+          Try again
+        </button>
+      </div>
     </main>
   );
 }

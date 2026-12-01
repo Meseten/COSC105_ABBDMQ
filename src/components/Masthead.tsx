@@ -9,6 +9,7 @@ import CociLogo from "./CociLogo";
 import NotificationBell from "./NotificationBell";
 import Avatar from "./Avatar";
 import { signOut, useProfile, useSession } from "@/lib/auth";
+import { t, useLang } from "@/lib/i18n";
 
 /**
  * The app bar holds only what is not navigation: the brand, theme,
@@ -17,6 +18,7 @@ import { signOut, useProfile, useSession } from "@/lib/auth";
  */
 export default function Masthead() {
   const router = useRouter();
+  const lang = useLang();
   const session = useSession();
   const { profile } = useProfile();
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
@@ -74,7 +76,7 @@ export default function Masthead() {
               <details className="relative">
                 <summary
                   className="flex min-h-11 cursor-pointer list-none items-center rounded-full p-1 transition-colors active:bg-paper-deep [&::-webkit-details-marker]:hidden"
-                  aria-label="Account menu"
+                  aria-label={t("accountMenu", lang)}
                 >
                   <Avatar name={profile?.display_name} url={profile?.avatar_url} size={32} />
                 </summary>
@@ -88,7 +90,7 @@ export default function Masthead() {
                     role="menuitem"
                     className="flex min-h-12 items-center rounded-xl px-3 text-sm font-bold transition-colors hover:bg-paper-deep active:bg-paper-deep"
                   >
-                    Profile and badges
+                    {t("profileBadges", lang)}
                   </Link>
                   {steward && (
                     <Link
@@ -97,7 +99,7 @@ export default function Masthead() {
                       role="menuitem"
                       className="flex min-h-12 items-center rounded-xl px-3 text-sm font-bold transition-colors hover:bg-paper-deep active:bg-paper-deep"
                     >
-                      Steward&apos;s desk
+                      {t("stewardDesk", lang)}
                     </Link>
                   )}
                   <button
@@ -109,7 +111,7 @@ export default function Masthead() {
                     }}
                     className="flex min-h-12 w-full items-center rounded-xl px-3 text-left text-sm font-bold text-brake transition-colors hover:bg-paper-deep active:bg-paper-deep"
                   >
-                    Sign out
+                    {t("signOut", lang)}
                   </button>
                 </div>
               </details>
@@ -118,7 +120,7 @@ export default function Masthead() {
                 href="/login"
                 className="min-h-10 rounded-full bg-herb px-4 py-2 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-80"
               >
-                Sign in
+                {t("signIn", lang)}
               </Link>
             )}
           </div>

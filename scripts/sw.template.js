@@ -1,25 +1,38 @@
-/* coci offline shell: caches public pages and assets, falls back to /offline. */
+/* coci offline app shell: caches the kitchen pages and build assets, then
+   falls back to /offline when a route was never visited. */
 const CACHE = "coci-__BUILD_VERSION__";
-const PRECACHE = [
+const BUILD_ASSETS = __BUILD_ASSETS__;
+const PAGES = [
   "/offline",
-  "/manifest.webmanifest",
-  "/favicon.png",
   "/",
+  "/saved",
+  "/pantry",
+  "/groceries",
+  "/recipes",
   "/community",
   "/help",
   "/login",
+];
+const PRECACHE = [
+  ...PAGES,
+  "/manifest.webmanifest",
+  "/favicon.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  ...BUILD_ASSETS,
 ];
 
-/* Only these pages may ever sit in the cache. Every signed-in screen
-   (profile, kitchen, recipes, pantry, friends, settings, notifications)
-   stays network-only, so a shared phone cannot serve the last cook's page. */
-const PUBLIC_PAGES = ["/", "/community", "/help", "/login", "/offline"];
+/* These are client-rendered shells. The cached HTML contains no account
+   data; plans and pantry rows still come from localStorage/Supabase. Pages
+   outside this list stay network-only and fall back to /offline. */
+const APP_PAGES = new Set(PAGES);
+/* Shells that may contain a signed-in cook's UI state are dropped on sign-out,
+   while the public shell and immutable assets stay available offline. */
+const SIGNED_IN_SHELLS = new Set(["/saved", "/pantry", "/groceries", "/recipes"]);
 
-function isPublicPage(url) {
+function isAppPage(url) {
   const path = new URL(url).pathname.replace(/\/$/, "") || "/";
-  return PUBLIC_PAGES.includes(path);
+  return APP_PAGES.has(path);
 }
 
 self.addEventListener("install", (event) => {
@@ -46,7 +59,7 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/** Responses marked private or no-store belong to one session, never the shelf. */
+/** Asset responses marked private or no-store are not safe to reuse. */
 function cacheable(response) {
   if (!response || !response.ok) return false;
   const control = (response.headers.get("cache-control") || "").toLowerCase();
@@ -60,7 +73,17 @@ self.addEventListener("message", (event) => {
   }
   if (event.data?.type !== "coci:clear-cache") return;
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))),
+    caches.keys().then(async (keys) => {
+      for (const key of keys) {
+        const cache = await caches.open(key);
+        const requests = await cache.keys();
+        await Promise.all(
+          requests
+            .filter((request) => SIGNED_IN_SHELLS.has(new URL(request.url).pathname))
+            .map((request) => cache.delete(request)),
+        );
+      }
+    }),
   );
 });
 
@@ -76,6 +99,7 @@ self.addEventListener("push", (event) => {
       body: data.body || "Someone stirred the pot. Open your bell.",
       icon: "/icons/icon-192.png",
       badge: "/favicon.png",
+      tag: data.tag || "coci-bell",
       data: { url: data.url || "/notifications" },
     }),
   );
@@ -125,7 +149,7 @@ self.addEventListener("fetch", (event) => {
               }
               return response;
             })
-            .catch(() => hit),
+            .catch(() => hit || Response.error()),
       ),
     );
     return;
@@ -133,17 +157,28 @@ self.addEventListener("fetch", (event) => {
 
   if (!request.url.startsWith(self.location.origin)) return;
 
-  if (request.mode === "navigate") {
+  if (request.mode === "navigate" || request.destination === "document") {
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          if (isPublicPage(request.url) && cacheable(response)) {
+        .then(async (response) => {
+          if (isAppPage(request.url) && response.ok) {
             const copy = response.clone();
-            void caches.open(CACHE).then((cache) => cache.put(request, copy));
+            await caches
+              .open(CACHE)
+              .then((cache) => cache.put(request, copy))
+              .catch(() => {});
           }
           return response;
         })
-        .catch(async () => (await caches.match(request)) || caches.match("/offline")),
+        .catch(async () => {
+          const path = new URL(request.url).pathname;
+          return (
+            (await caches.match(request)) ||
+            (await caches.match(path)) ||
+            (await caches.match("/offline")) ||
+            Response.error()
+          );
+        }),
     );
     return;
   }

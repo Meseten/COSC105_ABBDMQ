@@ -14,7 +14,7 @@ not started.
 | Photo bucket limits | The public bucket accepts any size and type (S2) | Bucket limits plus a client/server re-check | done |
 | Working like state | `plan_likes` had no SELECT policy, so hearts never filled (S5) | SELECT policy | done |
 | Install prompt | `PRD.md` promised it, no handler existed | `beforeinstallprompt` component, hidden when standalone | done |
-| Web push for the bell | Notifications only exist inside the app | VAPID env names, `push`/`notificationclick` in `sw.js`, `push_subscriptions` table, subscribe API and settings button | scaffolded: sending needs VAPID keys and a server sender |
+| Web push for the bell | Notifications only exist inside the app | VAPID env names, `push`/`notificationclick` in `sw.js`, `push_subscriptions` table, subscribe API, settings switch, service-role sender, authenticated webhook route and endpoint allowlist | done in code: hosted VAPID keys and the Supabase Database Webhook are deployment configuration |
 | Client photo resize | Uploads were raw files up to 8 MB | Canvas downscale to 1600 px and JPEG re-encode | done |
 | Pull to refresh and infinite scroll | The board used a load-more button | Touch pull gesture plus IntersectionObserver sentinel, button retired | done |
 | Web Share | Sharing a board meant copying a URL | `navigator.share()` with clipboard fallback on board and plan screens; manifest `share_target` now feeds recipe text/links into `/recipes` | done |
@@ -27,7 +27,7 @@ not started.
 | Email change | Account addresses were permanent | Settings `updateUser({ email })` with Supabase Secure email change (both inboxes confirm) and the `/auth/callback` return | done |
 | Anonymous session upgrade | Signing up from a guest session created a second empty account | `updateUser({ email, password })` converts the existing user in place, keeping its id and rows | done |
 | Leaked-password protection | The app only enforced its own length hint | 8+ character floor and passphrase hint in the app; Supabase HaveIBeenPwned toggle documented, needs the dashboard and Pro plan | scaffolded: dashboard toggle not set from the repo |
-| RLS/index audit | The migration history omitted the plan-likes read policy and some list indexes | `20261201_rls_index_audit.sql`: own-row likes read, board visibility, follows/reports indexes | done |
+| RLS/index audit | The migration history omitted the plan-likes read policy and some list indexes | `20261201_rls_index_audit.sql`: own-row likes read, board visibility, follows/reports indexes | done and applied live 1 December 2026 |
 | Cursor paging | Offset feed pages duplicated rows when a new post arrived | `(sort value, created_at, id)` cursor for the community feed; id cursor and "load earlier" for chat | done |
 | Notification inbox paging | The inbox stopped at the first 60 pings | `loadInbox()` returns a `(created_at, id)` cursor page; `/notifications` appends with "Load older pings" while realtime refreshes the newest page | done |
 
@@ -39,11 +39,12 @@ not started.
 | Cooked-this pantry deduction | The pantry feeds the planner but never shrinks | "I cooked this" removes matched pantry rows | done |
 | Budget actuals | The budget is an estimate with no feedback loop | `grocery_trips` table and a trip recorder comparing actual vs estimate | done |
 | Recipe import from a link | Cooks already have recipes elsewhere | Paste the recipe text (and optional link note), LLM extraction into `personal_recipes` through the same gate. The server never fetches the URL (SSRF). | done |
-| Barcode pantry entry | Typing 30 ingredients is the slowest part of setup | `BarcodeDetector` control with manual digits fallback | scaffolded: not yet mounted on `/pantry` |
-| Collections on the shelf | Saved boards are one flat list | `board_collections` + items tables and a client library | scaffolded: library and RLS done, picker not mounted |
+| Barcode pantry entry | Typing 30 ingredients is the slowest part of setup | A scanner needs a food lookup service; raw codes are not ingredient names | not planned for v1 (PRD non-goal) |
+| Collections on the shelf | Saved boards are one flat list | Private named shelves on the saved-boards page, backed by `board_collections` + items | done |
 | Comment likes and mentions | Replies exist, approval signals do not | `comment_likes` table, trigger-owned counts, heart button, `@name` bell resolution | done |
 | Offline write queue | Offline only reads today | A local-storage mutation queue replays failed plan, pantry and grocery writes on the next load; the device copy stays usable meanwhile | done |
 | Data export | RA 10173 portability is promised in prose | One JSON download of profile, plans, pantry, recipes, posts, comments, follows, notifications and saved boards; any query failure aborts the file | done |
+| Recipe-complete plans | A plan named dishes but did not carry the recipe a cook needs | Gemini returns prep time, quantified ingredients and ordered steps per meal; PlanView, Cook mode and the text export show them | done |
 | Weekly recap | XP and streaks exist but never report back | Sunday card on `/profile` with streak, xp and plans | done |
 
 ## Polish and platform
@@ -56,13 +57,13 @@ not started.
 | Report auto-hide | Moderation is fully manual | Three distinct open reports set `hidden_at`; dismissal clears it; feeds and search filter it | done |
 | Group boards | "comares" is the audience, but plans are single-owner | `plan_collaborators` table with owner-only invites and per-cook notes | scaffolded: schema and RLS done, shared-edit policy not opened |
 | Nutrition estimate | Students ask what a dish costs them in calories | Optional per-dish kcal from the model, labelled estimate | done |
-| Tagalog copy pass | The audience is Filipino students | `tl` dictionary scaffold and language preference | scaffolded: shell labels only, needs native-speaker review |
+| Tagalog copy pass | The audience is Filipino students | `tl` dictionary and Settings language switch for navigation, account and offline labels | done for shell labels; native-speaker review still needed for kitchen copy |
 
 ## Engineering gaps
 
 | Item | Decision | Status |
 |---|---|---|
-| Service worker scope | Public pages stay cached; signed-in screens stay network-only because a shared phone must not serve the last cook's HTML. Offline plans already come from the local plan store. | done as a deliberate ceiling |
+| Service worker scope | Kitchen shells and hashed build assets are cached so saved plans open offline; account screens stay network-only, and sign-out deletes the signed-in shells. | done |
 | Distributed rate limiter | `rate_limit_claims` table and `claim_rate_limit()` are in place for server jobs and service-role callers; client-reachable endpoints keep RLS and per-account quotas. | scaffolded |
 | CI | `.github/workflows/ci.yml` runs `npm ci`, lint, `tsc`, `npm audit --audit-level=high`, build, and Playwright on port 37999 when the Supabase repository secrets exist; otherwise the job records a skip. | done |
 | Health check | `GET /api/health` checks Supabase with the public key and returns 503 when it cannot answer; suitable for an uptime monitor and free-tier warmup. | done |
@@ -71,15 +72,16 @@ not started.
 | Account erasure | Security-definer `delete_my_account()` removes every user-owned row, including explicit block and follow-request deletes, then the auth user; Settings exposes the confirmed action under RA 10173. | done |
 | Community write caps | Before-insert triggers cap posts, comments and likes per account per 24 hours. | done |
 | Unit tests | Vitest covers `parsePlanResult`, `photoProblem` and the AI input validator; `npm run test:unit` runs in CI. | done |
-| Migration drift | `supabase/README.md` lists order, manual apply steps and drift queries. | done |
+| Migration drift | `supabase/README.md` lists order, manual apply steps and drift queries; all 28 files are applied to the live project. | done |
 | Dependabot | Weekly grouped npm updates for Next/React and Supabase. | done |
 | Accessibility audit with assistive-tech users | Cannot be performed from a coding session; needs real participants and a script. | external, pending |
 | WAF | Evaluated for a student PWA on Vercel + Supabase. Vercel's edge already absorbs basic floods; the app's own per-account quota and RLS do the rest. A paid WAF adds cost without a concrete threat model here. | evaluated, not adopted |
 
 ## Deliberately not planned
 
-- Barcode price lookup and store integration: no reliable public price feed for
-  palengke goods, and invented prices would break the honesty rule.
+- Barcode scanning, price lookup and store integration: the PRD lists scanning
+  as a v1 non-goal, and there is no reliable public price feed for palengke
+  goods. Invented prices would break the honesty rule.
 - Native iOS and Android builds: the installed PWA covers the demo and the
   course requirement.
 - A second LLM provider: the failover chain already covers model retirement.

@@ -4,6 +4,7 @@ import { db } from "./db";
 import { grantPlanXp } from "./community";
 import { flushSyncQueue, queueSync, registerSyncExecutor, type SyncStatus } from "./sync-queue";
 import { planTitle, type MealPlanResult, type PlannedMeal, type SavedPlan } from "./types";
+import { repairPlan, summaryFor } from "./prices";
 
 const LOCAL_KEY = "pantrypal.plans.v2";
 
@@ -111,9 +112,30 @@ function writeLocal(plans: SavedPlan[]): void {
   }
 }
 
+/**
+ * Saved plans from before the cost fields existed (or from a model that left
+ * a price out) are repaired on read, so no plan silently claims a ₱0 basket.
+ */
+function repairSavedPlans(plans: SavedPlan[]): {
+  plans: SavedPlan[];
+  changed: SavedPlan[];
+} {
+  const changed: SavedPlan[] = [];
+  const repaired = plans.map((saved) => {
+    const result = repairPlan(saved.plan);
+    if (!result.changed) return saved;
+    const next = { ...saved, plan: result.plan };
+    changed.push(next);
+    return next;
+  });
+  return { plans: repaired, changed };
+}
+
 /** Device copy, newest first. Works even with no account or offline. */
 export function getLocalPlans(): SavedPlan[] {
-  return readLocal().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { plans, changed } = repairSavedPlans(readLocal());
+  if (changed.length > 0) writeLocal(plans);
+  return plans.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 let cachedUserId: string | null | undefined;
@@ -184,8 +206,19 @@ export async function loadPlans(): Promise<SavedPlan[]> {
     pinned: Boolean((r as { pinned?: boolean }).pinned),
     plan: r.data as MealPlanResult,
   }));
-  writeLocal(remote);
-  return sortPinnedFirst(remote);
+  const { plans: repaired, changed } = repairSavedPlans(remote);
+  writeLocal(repaired);
+  // Persist the repair back to the account once, quietly. A failed write only
+  // means the next load repairs it again.
+  for (const saved of changed) {
+    void sb
+      .from("meal_plans")
+      .update({ data: saved.plan })
+      .eq("id", saved.id)
+      .eq("user_id", userId)
+      .then(() => undefined);
+  }
+  return sortPinnedFirst(repaired);
 }
 
 function sortPinnedFirst(plans: SavedPlan[]): SavedPlan[] {
@@ -231,30 +264,84 @@ export async function savePlan(
   return { ...saved, syncStatus: "synced" };
 }
 
-/** Removes one shopping-list line and mirrors the edited plan to the account. */
-export async function removeShoppingItem(
-  saved: SavedPlan,
-  itemName: string,
-): Promise<SavedPlan> {
-  const next: SavedPlan = {
-    ...saved,
-    plan: {
-      ...saved.plan,
-      shoppingList: saved.plan.shoppingList.filter((i) => i.itemName !== itemName),
-    },
-  };
-  writeLocal(readLocal().map((p) => (p.id === saved.id ? next : p)));
+/** Mirrors an edited shopping list to the device and the account. */
+async function persistEditedPlan(next: SavedPlan): Promise<SavedPlan> {
+  writeLocal(readLocal().map((p) => (p.id === next.id ? next : p)));
   const userId = await getSignedInUserId();
   const sb = userId ? db() : null;
   if (userId && sb) {
     const { error } = await sb
       .from("meal_plans")
       .update({ data: next.plan })
-      .eq("id", saved.id)
+      .eq("id", next.id)
       .eq("user_id", userId);
     if (error) queueSync("plan-remove-item", { saved: next });
   }
   return next;
+}
+
+/** Rebuilds a plan around a new shopping list and its corrected totals. */
+function withShoppingList(saved: SavedPlan, list: SavedPlan["plan"]["shoppingList"]): SavedPlan {
+  const plan = {
+    ...saved.plan,
+    shoppingList: list,
+    financialSummary: summaryFor(list, saved.plan.request),
+  };
+  return { ...saved, plan };
+}
+
+/** Removes one shopping-list line and mirrors the edited plan to the account. */
+export async function removeShoppingItem(
+  saved: SavedPlan,
+  itemName: string,
+): Promise<SavedPlan> {
+  return persistEditedPlan(
+    withShoppingList(
+      saved,
+      saved.plan.shoppingList.filter((i) => i.itemName !== itemName),
+    ),
+  );
+}
+
+/** Edits a shopping-line name, quantity or price, keeping the total honest. */
+export async function updateShoppingItem(
+  saved: SavedPlan,
+  itemName: string,
+  patch: { itemName?: string; quantity?: string; estimatedCost?: number },
+): Promise<SavedPlan> {
+  const name = (patch.itemName ?? itemName).trim().slice(0, 60);
+  if (!name) throw new Error("Name the item first.");
+  const list = saved.plan.shoppingList.map((item) =>
+    item.itemName === itemName
+      ? {
+          itemName: name,
+          quantity: (patch.quantity ?? item.quantity).trim().slice(0, 40),
+          estimatedCost:
+            patch.estimatedCost === undefined
+              ? item.estimatedCost
+              : Math.max(0, Math.round(patch.estimatedCost)),
+        }
+      : item,
+  );
+  return persistEditedPlan(withShoppingList(saved, list));
+}
+
+/** Adds a line the cook wants on this run (a market extra, say). */
+export async function addShoppingItem(
+  saved: SavedPlan,
+  item: { itemName: string; quantity: string; estimatedCost: number },
+): Promise<SavedPlan> {
+  const name = item.itemName.trim().slice(0, 60);
+  if (!name) throw new Error("Name the item first.");
+  const list = [
+    ...saved.plan.shoppingList,
+    {
+      itemName: name,
+      quantity: item.quantity.trim().slice(0, 40),
+      estimatedCost: Math.max(0, Math.round(item.estimatedCost)),
+    },
+  ];
+  return persistEditedPlan(withShoppingList(saved, list));
 }
 
 export async function deletePlan(id: string): Promise<SyncStatus> {

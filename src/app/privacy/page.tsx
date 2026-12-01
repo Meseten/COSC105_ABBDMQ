@@ -25,7 +25,7 @@ export default function PrivacyPage() {
         <BackButton fallbackHref="/" label="Back home" />
         <h1 className="font-display text-3xl font-semibold">Privacy Policy</h1>
         <p className="mt-2 text-sm text-mute">
-          Effective date: October 30, 2026
+          Effective date: December 1, 2026
         </p>
 
         <P>
@@ -58,7 +58,16 @@ export default function PrivacyPage() {
           <li>
             <strong>Pantry and plan data:</strong> the ingredients, budgets,
             notes, days and rules you enter, the plans coci drafts for
-            you, the plans you save, and shopping-list progress.
+            you, the plans you save, the pantry shelf you build, and
+            shopping-list progress (which lines you ticked).
+          </li>
+          <li>
+            <strong>Cookbook data:</strong> the recipes you write, import or
+            file from a plan, their names, ingredients, steps and favorites.
+          </li>
+          <li>
+            <strong>Grocery trip data:</strong> the amount and label you record
+            after a market run, and the date. You choose whether to add any.
           </li>
           <li>
             <strong>Community data:</strong> plans you choose to share, titles,
@@ -110,9 +119,10 @@ export default function PrivacyPage() {
           <li>
             <strong>Google (Gemini API):</strong> your pantry list, budget,
             notes and rules are sent to Gemini to draft plans and answer Chef
-            Pan questions. Do not put a real name, phone number or other
-            personal details in the pantry notes you type if you do not want
-            them shared with Google.
+            Pan questions, and text you paste into recipe import is sent to
+            extract its ingredients and steps. Do not put a real name, phone
+            number or other personal details in the pantry notes you type if
+            you do not want them shared with Google.
           </li>
           <li>
             <strong>Vercel / Cloudflare (hosting):</strong> web serving,
@@ -146,10 +156,11 @@ export default function PrivacyPage() {
 
         <H>7. How long we keep it</H>
         <P>
-          Account and plan data are kept until you delete your account or ask
-          us to. Chat messages live in the room history until a moderator
-          removes them.          Anonymized, non-personal aggregates (counts of plans made, popular
-          ingredients) may be kept indefinitely.
+          Account, plan, pantry, recipe and grocery-trip data are kept until
+          you delete your account or ask us to. Chat messages live in the room
+          history until a moderator removes them. Anonymized, non-personal
+          aggregates (counts of plans made, popular ingredients) may be kept
+          indefinitely.
         </P>
 
         <H>8. Your rights</H>
@@ -174,11 +185,12 @@ export default function PrivacyPage() {
         <H>10. Cookies and local storage</H>
         <P>
           We use one cookie-like item: your Supabase session token, kept in
-          browser storage so you stay signed in. Your saved plans also live
-          in browser storage as a device copy, so your kitchen still opens if
-          the network drops. Plans, sharing and chat need a connection.
-          Turning off storage in your browser signs
-          you out and clears your saved plans from this device.
+          browser storage so you stay signed in. Your saved plans, pantry
+          shelf, grocery ticks, planner draft and theme choice also live in
+          browser storage as a device copy, so your kitchen still opens if the
+          network drops. Plans, sharing and chat need a connection. Turning off
+          storage in your browser signs you out and clears your local copies
+          from this device.
         </P>
 
         <H>11. Changes</H>

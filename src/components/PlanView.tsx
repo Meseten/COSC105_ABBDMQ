@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { MEAL_SLOTS, pesos, type MealPlanResult } from "@/lib/types";
+import { estimatePantryUsed } from "@/lib/prices";
 
 function fmtDate(iso: string): string {
   try {
@@ -59,6 +60,8 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
     (acc, item, i) => (bought.has(i) ? acc : acc + item.estimatedCost),
     0,
   );
+  const pantryUsed = estimatePantryUsed(plan);
+  const nothingToBuy = plan.shoppingList.length === 0;
 
   const copyList = async () => {
     const text = plan.shoppingList
@@ -191,12 +194,25 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
         <div className="flex items-end justify-between gap-3">
           <h3 className="font-display text-2xl font-semibold">Shopping list</h3>
           <p className="text-sm text-mute" aria-live="polite">
-            {bought.size}/{plan.shoppingList.length} items crossed off
+            {nothingToBuy
+              ? "nothing to buy"
+              : `${bought.size}/${plan.shoppingList.length} items crossed off`}
           </p>
         </div>
         <p className="mt-1 text-sm text-mute">
-          Estimated market prices, not a quotation. Cross items off as they land in the basket.
+          {nothingToBuy
+            ? "This plan runs on what you already have, so the market list is empty. You can still add a line in Groceries."
+            : "Estimated market prices, not a quotation. Cross items off as they land in the basket."}
         </p>
+        {nothingToBuy && (
+          <div className="mt-4 rounded-sm border-l-4 border-herb bg-paper-deep px-4 py-3">
+            <p className="text-sm font-bold">No shopping needed</p>
+            <p className="mt-1 text-xs text-mute">
+              The estimated value of the pantry stock this plan cooks is about{" "}
+              {pesos(pantryUsed)}.
+            </p>
+          </div>
+        )}
         <ul className="mt-4 grid gap-x-8 gap-y-1 sm:grid-cols-2">
           {plan.shoppingList.map((item, i) => (
             <li key={i}>
@@ -225,12 +241,19 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
         </button>
       </div>
 
-      <div className="mt-8 flex flex-wrap items-baseline justify-between gap-2 rounded-sm bg-paper-deep px-4 py-3">
+            <div className="mt-8 flex flex-wrap items-baseline justify-between gap-2 rounded-sm bg-paper-deep px-4 py-3">
         <div>
-          <p className="text-sm text-mute">Estimated total</p>
+          <p className="text-sm text-mute">
+            {nothingToBuy ? "Groceries to buy" : "Estimated groceries to buy"}
+          </p>
           <p className="font-display text-2xl font-semibold">
             {pesos(plan.financialSummary.totalEstimatedCost)}
           </p>
+          {pantryUsed > 0 && (
+            <p className="mt-0.5 text-xs text-mute">
+              plus about {pesos(pantryUsed)} of pantry stock you already own
+            </p>
+          )}
         </div>
         <p className={`text-sm font-bold ${statusTone(plan.financialSummary.budgetStatus)}`}>
           {plan.financialSummary.budgetStatus || "Estimate ready"}
@@ -239,7 +262,7 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
       <p className="mt-2 text-xs text-mute">
         {plan.request.budgetAmount !== null
           ? `Your budget: ${pesos(plan.request.budgetAmount)} · about ${pesos(Math.max(0, plan.request.budgetAmount - remaining))} left after buying everything listed`
-          : "No budget set, so this is a plain estimate."}
+          : "No budget set, so this is a plain estimate. Prices are market averages, not a quotation."}
       </p>
     </article>
   );

@@ -19,7 +19,7 @@ const STEPS = [
   {
     Icon: CookingPot,
     title: "Generate your first plan",
-    body: "Pick the days, servings and budget. You get meals plus the missing shopping list.",
+    body: "Pick the days, servings and budget. You get meals plus the missing shopping list; saving stocks the pantry and files the dishes in My recipes.",
     href: "#planner",
     action: "Go to the planner",
   },

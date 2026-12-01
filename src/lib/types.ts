@@ -1,3 +1,5 @@
+import { fillShoppingCosts, summaryFor } from "./prices";
+
 export type MealSlot = "breakfast" | "lunch" | "dinner";
 
 export const MEAL_SLOTS: MealSlot[] = ["breakfast", "lunch", "dinner"];
@@ -148,31 +150,25 @@ export function parsePlanResult(raw: unknown, request: PlanRequest): MealPlanRes
   }
 
   const shoppingList: ShoppingItem[] = Array.isArray(o.shoppingList)
-    ? (o.shoppingList as Record<string, unknown>[])
-        .filter((it) => typeof it?.itemName === "string" && it.itemName.trim())
-        .slice(0, 40)
-        .map((it) => ({
-          itemName: String(it.itemName).trim().slice(0, 60),
-          quantity: typeof it.quantity === "string" ? it.quantity.trim().slice(0, 40) : "",
-          estimatedCost:
-            typeof it.estimatedCost === "number" && Number.isFinite(it.estimatedCost)
-              ? Math.max(0, it.estimatedCost)
-              : 0,
-        }))
+    ? fillShoppingCosts(
+        (o.shoppingList as Record<string, unknown>[])
+          .filter((it) => typeof it?.itemName === "string" && it.itemName.trim())
+          .slice(0, 40)
+          .map((it) => ({
+            itemName: String(it.itemName).trim().slice(0, 60),
+            quantity:
+              typeof it.quantity === "string" ? it.quantity.trim().slice(0, 40) : "",
+            estimatedCost:
+              typeof it.estimatedCost === "number" && Number.isFinite(it.estimatedCost)
+                ? Math.max(0, it.estimatedCost)
+                : 0,
+          })),
+      )
     : [];
 
-  const sum = shoppingList.reduce((acc, it) => acc + it.estimatedCost, 0);
-  const fsRaw = (o.financialSummary ?? {}) as Record<string, unknown>;
-  const financialSummary: FinancialSummary = {
-    totalEstimatedCost:
-      typeof fsRaw.totalEstimatedCost === "number" &&
-      Number.isFinite(fsRaw.totalEstimatedCost)
-        ? Math.max(0, fsRaw.totalEstimatedCost)
-        : sum,
-    currency: typeof fsRaw.currency === "string" ? fsRaw.currency.slice(0, 8) : "PHP",
-    budgetStatus:
-      typeof fsRaw.budgetStatus === "string" ? fsRaw.budgetStatus.slice(0, 60) : "",
-  };
+  // The total always follows the lines, so a model total that disagrees with
+  // its own shopping list can never ship a wrong peso figure.
+  const financialSummary: FinancialSummary = summaryFor(shoppingList, request);
 
   return {
     mealPlan: days,

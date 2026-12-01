@@ -11,8 +11,9 @@ import { clearPageCache, signOut, useProfile, useSession } from "@/lib/auth";
 import { clearLocalKitchen } from "@/lib/migrate-guest";
 import { setAvatar, clearAvatar } from "@/lib/avatar";
 import Avatar from "@/components/Avatar";
-import { Lock } from "lucide-react";
+import { BookOpen, Lock } from "lucide-react";
 import PasswordInput from "@/components/PasswordInput";
+import Link from "next/link";
 import {
   disablePush,
   enablePush,
@@ -478,6 +479,18 @@ export default function SettingsPage() {
             Account settings
           </h1>
           <p className="mt-0.5 text-sm text-mute">{session?.user?.email}</p>
+          <Link
+            href="/guide"
+            className="mt-4 flex items-center gap-3 rounded-sm border border-line bg-card px-4 py-3 transition-colors active:opacity-70 hover:border-herb"
+          >
+            <BookOpen className="size-5 shrink-0 text-herb" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold">How to use coci</span>
+              <span className="mt-0.5 block text-xs text-mute">
+                Pantry, plans, groceries, recipes and what the peso estimates mean.
+              </span>
+            </span>
+          </Link>
         </section>
 
         <section className="border-t border-line py-5">
@@ -649,7 +662,7 @@ export default function SettingsPage() {
               />
             </label>
             <label className="block text-sm font-bold" htmlFor="default-budget">
-              Weekly budget (p, empty to skip)
+              Weekly budget (₱, empty to skip)
               <input
                 id="default-budget"
                 type="number"

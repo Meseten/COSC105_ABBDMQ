@@ -493,6 +493,16 @@ export default function RecipesPage() {
                   Write down the first dish you can cook without checking anything. That
                   one you already know by heart is a real recipe.
                 </p>
+                <p className="mt-2 text-xs text-mute">
+                  Dishes from plans you already saved are not here yet? Open{" "}
+                  <Link
+                    href="/pantry"
+                    className="font-bold text-herb underline underline-offset-4"
+                  >
+                    Pantry → Stock from saved plans
+                  </Link>{" "}
+                  and they are filed for you.
+                </p>
               </div>
             ) : shown.length === 0 && onlyFavorites ? (
               <p className="py-8 text-sm text-mute">No favorites yet — tap the heart on a recipe.</p>

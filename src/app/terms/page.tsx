@@ -21,7 +21,7 @@ function P({ children }: { children: React.ReactNode }) {
 }
 
 export default function TermsPage() {
-  const effective = "Effective date: October 30, 2026";
+  const effective = "Effective date: December 1, 2026";
   return (
     <>
       <main id="pp-main" className="mx-auto max-w-2xl px-5 pb-24 pt-6 text-[15px]">
@@ -44,8 +44,11 @@ export default function TermsPage() {
           ingredients you already have, the budget you set, and the rules you
           choose. Plans are produced with the help of Google&rsquo;s Gemini
           model, are stored against your account, and can be shared publicly on
-          the coci community board.          coci also hosts community chat
-          spaces, a cooking assistant (&ldquo;Chef Pan&rdquo;), and small
+          the coci community board. coci also keeps a pantry shelf, a tick-off
+          grocery list per plan, an optional record of what market trips
+          actually cost, and a personal cookbook (&ldquo;My recipes&rdquo;) made
+          of dishes from your plans and recipes you add. It hosts community
+          chat spaces, a cooking assistant (&ldquo;Chef Pan&rdquo;), and small
           rewards like experience points, badges, streaks and leaderboards.
         </P>
 
@@ -74,6 +77,12 @@ export default function TermsPage() {
           Chef Pan replies) is provided for personal, non-commercial use. We
           make no claim that plans are nutritionally complete or that recipes
           are original. Always read a recipe fully before cooking it.
+        </P>
+        <P>
+          Your pantry entries, grocery lists and ticks, recorded grocery trips
+          and personal recipes are your content. They stay private to your
+          account and are never posted to the community board unless you share
+          a plan yourself.
         </P>
 
         <H>4. Acceptable conduct</H>
@@ -132,6 +141,16 @@ export default function TermsPage() {
           full, follow safe cooking and storage practices, and consult a
           qualified professional for health or dietary decisions. We are not
           responsible for outcomes in your kitchen.
+        </P>
+        <H>7a. Prices and estimates</H>
+        <P>
+          Peso amounts in coci are estimates, not quotations. Shopping-list prices
+          come from a model or a local market price table and are averaged for
+          Metro Manila; a palengke, supermarket or sari-sari store may charge
+          more or less on the day. &ldquo;Grocery trips&rdquo; record what you
+          say you actually spent and are not verified receipts. Budget-fit and
+          &ldquo;under/over budget&rdquo; labels compare two estimates, so plan
+          with room and check the total before paying.
         </P>
 
         <H>8. Third-party services</H>

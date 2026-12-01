@@ -3,29 +3,57 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { ArchiveRestore, CheckCircle2, Circle, Copy, Printer, ShoppingCart } from "lucide-react";
+import {
+  ArchiveRestore,
+  CheckCircle2,
+  Circle,
+  Copy,
+  Pencil,
+  Plus,
+  Printer,
+  ShoppingCart,
+  X,
+} from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
-import { loadPlans, removeShoppingItem } from "@/lib/plans";
+import {
+  addShoppingItem,
+  loadPlans,
+  removeShoppingItem,
+  updateShoppingItem,
+} from "@/lib/plans";
 import { haptic } from "@/lib/haptics";
 import SwipeToDelete from "@/components/SwipeToDelete";
 import { loadChecks, setAllChecks, setCheck } from "@/lib/grocery";
 import { restockPantry } from "@/lib/pantry";
+import { estimateItemCost } from "@/lib/prices";
 import { pesos, type SavedPlan } from "@/lib/types";
+
+interface LineForm {
+  /** The line being changed; null means a new line. */
+  original: string | null;
+  name: string;
+  quantity: string;
+  cost: string;
+}
 
 export default function GroceriesPage() {
   const [plans, setPlans] = useState<SavedPlan[] | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
+  const [form, setForm] = useState<LineForm | null>(null);
+  const [savingLine, setSavingLine] = useState(false);
 
   useEffect(() => {
     void loadPlans().then(async (list) => {
-      const withList = list.filter((p) => p.plan.shoppingList.length > 0);
-      setPlans(withList);
-      if (withList.length > 0) {
-        setPlanId(withList[0].id);
-        setPicked(await loadChecks(withList[0].id));
+      setPlans(list);
+      // Prefer a plan that actually needs shopping, but never hide a plan
+      // whose pantry covered everything.
+      const first = list.find((p) => p.plan.shoppingList.length > 0) ?? list[0];
+      if (first) {
+        setPlanId(first.id);
+        setPicked(await loadChecks(first.id));
         setReady(true);
       }
     });
@@ -34,12 +62,21 @@ export default function GroceriesPage() {
   const plan = useMemo(() => plans?.find((p) => p.id === planId) ?? null, [plans, planId]);
   const items = plan?.plan.shoppingList ?? [];
   const pickedCount = items.filter((i) => picked.includes(i.itemName)).length;
-  const total = items.reduce((acc, i) => acc + i.estimatedCost, 0);
+  const remaining = items
+    .filter((i) => !picked.includes(i.itemName))
+    .reduce((acc, i) => acc + i.estimatedCost, 0);
+  const inBasket = items
+    .filter((i) => picked.includes(i.itemName))
+    .reduce((acc, i) => acc + i.estimatedCost, 0);
+
+  const replacePlan = (next: SavedPlan) => {
+    setPlans((prev) => prev?.map((p) => (p.id === next.id ? next : p)) ?? null);
+  };
 
   const removeItem = async (name: string) => {
     if (!plan) return;
     const next = await removeShoppingItem(plan, name);
-    setPlans((prev) => prev?.map((p) => (p.id === next.id ? next : p)) ?? null);
+    replacePlan(next);
     setPicked((prev) => prev.filter((n) => n !== name));
     haptic();
   };
@@ -61,6 +98,59 @@ export default function GroceriesPage() {
     }
   };
 
+  const beginEdit = (name: string) => {
+    const item = items.find((i) => i.itemName === name);
+    if (!item) return;
+    setForm({
+      original: name,
+      name: item.itemName,
+      quantity: item.quantity,
+      cost: String(item.estimatedCost),
+    });
+  };
+
+  const beginAdd = () => {
+    setForm({ original: null, name: "", quantity: "", cost: "" });
+  };
+
+  const saveLine = async () => {
+    if (!plan || !form) return;
+    const name = form.name.trim();
+    if (!name) {
+      toast.error("Name the item first.");
+      return;
+    }
+    const typed = Number(form.cost.replace(/[^0-9.]/g, ""));
+    const estimatedCost =
+      Number.isFinite(typed) && typed > 0
+        ? typed
+        : estimateItemCost(name, form.quantity);
+    setSavingLine(true);
+    try {
+      const next = form.original
+        ? await updateShoppingItem(plan, form.original, {
+            itemName: name,
+            quantity: form.quantity,
+            estimatedCost,
+          })
+        : await addShoppingItem(plan, {
+            itemName: name,
+            quantity: form.quantity,
+            estimatedCost,
+          });
+      replacePlan(next);
+      if (form.original && picked.includes(form.original)) {
+        setPicked((prev) => prev.filter((n) => n !== form.original));
+      }
+      setForm(null);
+      toast.success(form.original ? "List line updated." : "Added to this list.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save that line.");
+    } finally {
+      setSavingLine(false);
+    }
+  };
+
   return (
     <>
       <Masthead />
@@ -71,8 +161,15 @@ export default function GroceriesPage() {
             Groceries
           </h1>
           <p className="mt-1 text-sm text-mute">
-            One tick-off list per plan. Pick a plan, check items as they land in the
-            basket; progress is remembered on this device.
+            One tick-off list per plan. Tick items as they land in the basket, edit a
+            line when the market differs, then move what you bought onto the pantry
+            shelf.{" "}
+            <Link
+              href="/guide#groceries"
+              className="font-bold text-herb underline underline-offset-4"
+            >
+              How this works
+            </Link>
           </p>
         </section>
 
@@ -104,6 +201,7 @@ export default function GroceriesPage() {
                   setPlanId(e.target.value);
                   setPicked([]);
                   setReady(false);
+                  setForm(null);
                   void loadChecks(e.target.value).then((names) => {
                     setPicked(names);
                     setReady(true);
@@ -114,6 +212,7 @@ export default function GroceriesPage() {
                 {plans.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
+                    {p.plan.shoppingList.length === 0 ? " (nothing to buy)" : ""}
                     {p.pinned ? " (pinned)" : ""}
                   </option>
                 ))}
@@ -122,57 +221,204 @@ export default function GroceriesPage() {
 
             {plan && (
               <>
-                <p className="mt-3 text-sm text-mute">
-                  {pickedCount} of {items.length} picked · budget fit ~{pesos(total)} for
-                  the week · drafted {plan.title.toLowerCase()}
-                </p>
-                <div
-                  role="progressbar"
-                  aria-valuenow={pickedCount}
-                  aria-valuemin={0}
-                  aria-valuemax={items.length}
-                  aria-label="Basket progress"
-                  className="mt-2 h-2 overflow-hidden rounded-full bg-paper-deep"
-                >
-                  <div
-                    className="h-full rounded-full bg-herb transition-all duration-500"
-                    style={{ width: `${items.length ? (pickedCount / items.length) * 100 : 0}%` }}
-                  />
-                </div>
+                {items.length === 0 ? (
+                  <div className="index-card my-5 p-5">
+                    <p className="font-display text-lg font-semibold">Nothing to buy</p>
+                    <p className="mt-1 text-sm text-mute">
+                      Your pantry already covers every dish in this plan, so the market
+                      list is empty. Add anything you still want to pick up.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <p className="mt-3 text-sm text-mute">
+                      {pickedCount} of {items.length} in the basket · {pesos(remaining)}{" "}
+                      left to buy · {pesos(inBasket)} already picked
+                    </p>
+                    <div
+                      role="progressbar"
+                      aria-valuenow={pickedCount}
+                      aria-valuemin={0}
+                      aria-valuemax={items.length}
+                      aria-label="Basket progress"
+                      className="mt-2 h-2 overflow-hidden rounded-full bg-paper-deep"
+                    >
+                      <div
+                        className="h-full rounded-full bg-herb transition-all duration-500"
+                        style={{
+                          width: `${items.length ? (pickedCount / items.length) * 100 : 0}%`,
+                        }}
+                      />
+                    </div>
 
-                <ul className="index-card my-5 divide-y divide-line">
-                  {items.map((item) => {
-                    const done = picked.includes(item.itemName);
-                    return (
-                      <li key={item.itemName}>
-                        <SwipeToDelete onDelete={() => void removeItem(item.itemName)}>
-                        <button
-                          type="button"
-                          aria-pressed={done}
-                          disabled={!ready}
-                          onClick={() => toggle(item.itemName)}
-                          className={`flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left transition-colors ${
-                            done ? "text-mute" : "hover:bg-paper-deep"
-                          }`}
-                        >
-                          {done ? (
-                            <CheckCircle2 className="size-5 shrink-0 text-herb" aria-hidden="true" />
-                          ) : (
-                            <Circle className="size-5 shrink-0 text-mute" aria-hidden="true" />
-                          )}
-                          <span className={`flex-1 text-sm ${done ? "line-through" : "font-bold"}`}>
-                            {item.itemName}
-                          </span>
-                          <span className="text-xs text-mute">{item.quantity}</span>
-                          <span className="w-20 text-right text-sm font-bold text-sun-deep">
-                            ~{pesos(item.estimatedCost)}
-                          </span>
-                        </button>
-                        </SwipeToDelete>
-                      </li>
-                    );
-                  })}
-                </ul>
+                    <ul className="index-card my-5 divide-y divide-line">
+                      {items.map((item) => {
+                        const done = picked.includes(item.itemName);
+                        const editing = form?.original === item.itemName;
+                        if (editing && form) {
+                          return (
+                            <li key={item.itemName} className="animate-rise px-3 py-3">
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  void saveLine();
+                                }}
+                                className="grid gap-2 sm:grid-cols-[1.3fr_0.9fr_0.6fr_auto]"
+                              >
+                                <input
+                                  aria-label="Item name"
+                                  value={form.name}
+                                  maxLength={60}
+                                  onChange={(e) =>
+                                    setForm({ ...form, name: e.target.value })
+                                  }
+                                  className="h-10 px-3 text-sm"
+                                />
+                                <input
+                                  aria-label="Quantity"
+                                  value={form.quantity}
+                                  maxLength={40}
+                                  onChange={(e) =>
+                                    setForm({ ...form, quantity: e.target.value })
+                                  }
+                                  placeholder="1 kg"
+                                  className="h-10 px-3 text-sm"
+                                />
+                                <input
+                                  aria-label="Estimated cost in pesos"
+                                  value={form.cost}
+                                  inputMode="decimal"
+                                  onChange={(e) =>
+                                    setForm({ ...form, cost: e.target.value })
+                                  }
+                                  placeholder="55"
+                                  className="h-10 px-3 text-sm"
+                                />
+                                <div className="flex gap-1">
+                                  <button
+                                    type="submit"
+                                    disabled={savingLine}
+                                    className="min-h-10 rounded-full bg-herb px-4 text-sm font-bold text-paper disabled:opacity-60"
+                                  >
+                                    {savingLine ? "Saving..." : "Save"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setForm(null)}
+                                    aria-label="Cancel edit"
+                                    className="flex min-h-10 items-center justify-center rounded-full bg-paper-deep px-3 text-sm font-bold"
+                                  >
+                                    <X className="size-4" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </form>
+                            </li>
+                          );
+                        }
+                        return (
+                          <li key={item.itemName}>
+                            <SwipeToDelete onDelete={() => void removeItem(item.itemName)}>
+                              <div
+                                className={`flex min-h-12 items-center gap-1 pr-1 transition-colors ${
+                                  done ? "text-mute" : "hover:bg-paper-deep"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  aria-pressed={done}
+                                  disabled={!ready}
+                                  onClick={() => toggle(item.itemName)}
+                                  className="flex min-h-12 flex-1 items-center gap-3 py-2 pl-3 text-left"
+                                >
+                                  {done ? (
+                                    <CheckCircle2
+                                      className="size-5 shrink-0 text-herb"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <Circle
+                                      className="size-5 shrink-0 text-mute"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <span
+                                    className={`flex-1 text-sm ${done ? "line-through" : "font-bold"}`}
+                                  >
+                                    {item.itemName}
+                                  </span>
+                                  <span className="text-xs text-mute">{item.quantity}</span>
+                                  <span className="w-20 text-right text-sm font-bold text-sun-deep">
+                                    ~{pesos(item.estimatedCost)}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Edit ${item.itemName}`}
+                                  onClick={() => beginEdit(item.itemName)}
+                                  className="flex size-9 shrink-0 items-center justify-center rounded-full text-mute transition-colors active:bg-paper-deep hover:text-herb"
+                                >
+                                  <Pencil className="size-4" aria-hidden="true" />
+                                </button>
+                              </div>
+                            </SwipeToDelete>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+
+                {form && form.original === null && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void saveLine();
+                    }}
+                    className="index-card mb-5 grid gap-2 p-3 sm:grid-cols-[1.3fr_0.9fr_0.6fr_auto]"
+                  >
+                    <input
+                      aria-label="New item name"
+                      value={form.name}
+                      maxLength={60}
+                      onChange={(e) => setForm({ ...form, name: e.target.value })}
+                      placeholder="Extra item, e.g. calamansi"
+                      className="h-10 px-3 text-sm"
+                    />
+                    <input
+                      aria-label="New item quantity"
+                      value={form.quantity}
+                      maxLength={40}
+                      onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                      placeholder="1 pack"
+                      className="h-10 px-3 text-sm"
+                    />
+                    <input
+                      aria-label="New item estimated cost in pesos"
+                      value={form.cost}
+                      inputMode="decimal"
+                      onChange={(e) => setForm({ ...form, cost: e.target.value })}
+                      placeholder="30"
+                      className="h-10 px-3 text-sm"
+                    />
+                    <div className="flex gap-1">
+                      <button
+                        type="submit"
+                        disabled={savingLine}
+                        className="min-h-10 rounded-full bg-herb px-4 text-sm font-bold text-paper disabled:opacity-60"
+                      >
+                        {savingLine ? "Adding..." : "Add"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm(null)}
+                        aria-label="Cancel new item"
+                        className="flex min-h-10 items-center justify-center rounded-full bg-paper-deep px-3 text-sm font-bold"
+                      >
+                        <X className="size-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 <div className="mb-10 flex flex-wrap gap-2">
                   <button
@@ -192,9 +438,20 @@ export default function GroceriesPage() {
                   </button>
                   <button
                     type="button"
+                    onClick={beginAdd}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-line bg-card px-4 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+                  >
+                    <Plus className="size-4" aria-hidden="true" />
+                    Add an item
+                  </button>
+                  <button
+                    type="button"
                     onClick={async () => {
                       const text = `coci groceries for ${plan.title}\n\n${items
-                        .map((i) => `[${picked.includes(i.itemName) ? "x" : " "}] ${i.itemName} (${i.quantity})`)
+                        .map(
+                          (i) =>
+                            `[${picked.includes(i.itemName) ? "x" : " "}] ${i.itemName} (${i.quantity})`,
+                        )
                         .join("\n")}`;
                       try {
                         await navigator.clipboard.writeText(text);

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { CircleHelp, MessageCircleHeart, Send } from "lucide-react";
+import { BookOpen, CircleHelp, MessageCircleHeart, Send } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
@@ -17,7 +17,23 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "What does saving a plan cost me in effort?",
-    a: "One tap. The plan lands on your kitchen board where you can pin it, search it, export it as a text file, share it to the community board, or delete it.",
+    a: "One tap, and three shelves update: the plan lands on your kitchen board, the ingredients you gave the planner are added to your pantry, and every dish in the plan is filed in My recipes. The missing items become the grocery list for that plan.",
+  },
+  {
+    q: "I typed ingredients in the planner. Why did the pantry look empty?",
+    a: "Before, the planner and the pantry were separate lists. Now the planner starts from your pantry shelf, and saving a plan stocks the pantry with the ingredients you used. If you have older plans, save one once and its pantry list appears.",
+  },
+  {
+    q: "Why does a plan show an estimated ₱0?",
+    a: "Because its shopping list is empty: the pantry covered every dish in that plan. The plan now says that directly and shows the estimated value of the pantry stock it uses. When there are items to buy, every line carries a peso estimate.",
+  },
+  {
+    q: "Can I cross out or edit grocery items?",
+    a: "Yes. Tick a line to cross it off (the tick syncs to your account), use the pencil to change its name, amount or price, add your own lines, and press Move picked to pantry after paying so the next plan knows what you own.",
+  },
+  {
+    q: "What are grocery trips for?",
+    a: "They record what the market actually charged, next to the estimate your saved plans produced. Record a trip after a run and over a few weeks you can see whether your planning is realistic or prices moved. It is a reality check, not a second budget.",
   },
   {
     q: "Where is my data kept?",
@@ -105,6 +121,19 @@ export default function HelpPage() {
             Quick answers first. If that misses, the feedback form below reaches the
             developer directly.
           </p>
+          <Link
+            href="/guide"
+            className="mt-4 flex items-center gap-3 rounded-sm border-l-4 border-herb bg-paper-deep px-4 py-3 transition-colors active:opacity-70 hover:bg-line"
+          >
+            <BookOpen className="size-5 shrink-0 text-herb" aria-hidden="true" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold">New here? Read the walkthrough</span>
+              <span className="mt-0.5 block text-xs text-mute">
+                Pantry to plan to groceries to recipes, plus what the peso estimates and
+                grocery trips mean.
+              </span>
+            </span>
+          </Link>
         </section>
 
         <label className="flex flex-col gap-1 text-sm font-bold">

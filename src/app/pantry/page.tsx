@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { PackageOpen, Trash2, ArrowRight, Pencil } from "lucide-react";
+import { PackageOpen, Trash2, ArrowRight, Pencil, RefreshCw } from "lucide-react";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import SwipeToDelete from "@/components/SwipeToDelete";
 import { haptic } from "@/lib/haptics";
 import { useSession } from "@/lib/auth";
 import { stashPantryHandoff } from "@/lib/plans";
+import { syncKitchenFromPlans } from "@/lib/kitchen-sync";
 import {
   addPantryItem,
   loadPantry,
@@ -124,6 +125,31 @@ export default function PantryPage() {
     }
   };
 
+  const stockFromPlans = async () => {
+    setBusy(true);
+    try {
+      const result = await syncKitchenFromPlans();
+      setItems(await loadPantry());
+      if (result.plans === 0) {
+        toast.error("No saved plans yet. Draft one first.");
+      } else if (result.pantryAdded === 0 && result.recipesAdded === 0) {
+        toast("Everything from your saved plans is already here.");
+      } else {
+        toast.success(
+          `Stocked ${result.pantryAdded} pantry ${
+            result.pantryAdded === 1 ? "item" : "items"
+          } and ${result.recipesAdded} ${
+            result.recipesAdded === 1 ? "dish" : "dishes"
+          } from ${result.plans} saved ${result.plans === 1 ? "plan" : "plans"}.`,
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not stock the kitchen.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const sendToPlanner = () => {
     const names = (items ?? []).map((i) => i.name);
     if (names.length === 0) {
@@ -151,7 +177,12 @@ export default function PantryPage() {
           </h1>
           <p className="mt-0.5 text-sm text-mute">
             What is already in the kitchen, so the planner stops guessing.{" "}
-            {signedIn ? "Synced to your account." : "Kept on this device until you sign in."}
+            {signedIn ? "Synced to your account." : "Kept on this device until you sign in."}{" "}
+            Saving a plan stocks this shelf automatically; the button below catches up
+            plans saved earlier.{" "}
+            <Link href="/guide" className="font-bold text-herb underline underline-offset-4">
+              How it works
+            </Link>
           </p>
         </section>
 
@@ -234,6 +265,15 @@ export default function PantryPage() {
           >
             <ArrowRight className="size-4" aria-hidden="true" />
             Plan around this shelf
+          </button>
+          <button
+            type="button"
+            onClick={() => void stockFromPlans()}
+            disabled={busy}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-paper-deep px-5 text-sm font-bold transition-colors active:opacity-70 hover:text-herb disabled:opacity-60"
+          >
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Stock from saved plans
           </button>
           <Link
             href="/groceries"

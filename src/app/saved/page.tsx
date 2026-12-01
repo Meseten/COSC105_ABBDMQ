@@ -538,7 +538,7 @@ export default function SavedPage() {
                 {stats.days} {stats.days === 1 ? "day" : "days"} of meals drafted
               </span>
               <span className="rounded-full bg-paper-deep px-3 py-1.5 text-xs font-bold text-sun-deep">
-                ~{pesos(stats.total)} planned all-time
+                ~{pesos(stats.total)} groceries to buy across these plans
               </span>
               {stats.pinned > 0 && (
                 <span className="rounded-full bg-paper-deep px-3 py-1.5 text-xs font-bold text-herb">
@@ -610,10 +610,14 @@ export default function SavedPage() {
                     <p className="mt-0.5 text-xs text-mute">
                       {fmtDate(saved.createdAt)} · {saved.plan.mealPlan.length}{" "}
                       {saved.plan.mealPlan.length === 1 ? "day" : "days"} ·{" "}
-                      {saved.plan.shoppingList.length} items ·{" "}
-                      <span className="font-bold text-sun-deep">
-                        ~{pesos(saved.plan.financialSummary.totalEstimatedCost)}
-                      </span>
+                      {saved.plan.shoppingList.length === 0
+                        ? "pantry covers it"
+                        : `${saved.plan.shoppingList.length} items`}{" "}
+                      {saved.plan.shoppingList.length > 0 && (
+                        <span className="font-bold text-sun-deep">
+                          ~{pesos(saved.plan.financialSummary.totalEstimatedCost)}
+                        </span>
+                      )}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1">
                       <button

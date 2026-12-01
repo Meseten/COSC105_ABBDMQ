@@ -5,6 +5,8 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import PlanView from "./PlanView";
 import { pullPantryHandoff, pullRecipeHandoff, savePlan } from "@/lib/plans";
+import { loadPantry } from "@/lib/pantry";
+import { archivePlanToKitchen } from "@/lib/kitchen-sync";
 import { authHeaders } from "@/lib/api";
 import { validatePlanInput } from "@/lib/ai-input";
 import { useSession } from "@/lib/auth";
@@ -250,6 +252,23 @@ export default function PlannerForm() {
   );
   const [errorText, setErrorText] = useState("");
   const [plan, setPlan] = useState<MealPlanResult | null>(null);
+  const [pantryPulled, setPantryPulled] = useState(0);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const pantryPulledRef = useRef(false);
+
+  // The pantry shelf is the source of truth for "what I already have", for
+  // guests on this device and for accounts across devices. A remembered
+  // planner draft still wins, so nothing you typed disappears.
+  useEffect(() => {
+    if (session === undefined || pantryPulledRef.current) return;
+    pantryPulledRef.current = true;
+    void loadPantry().then((items) => {
+      const names = [...new Set(items.map((i) => i.name.trim()).filter(Boolean))];
+      if (names.length === 0) return;
+      setPantryPulled(names.length);
+      setIngredients((cur) => (cur.length > 0 ? cur : names.slice(0, 60)));
+    });
+  }, [session]);
 
   const useExample = () => {
     setIngredients(EXAMPLE_PANTRY);
@@ -332,13 +351,38 @@ export default function PlannerForm() {
   };
 
   const doSave = async () => {
-    if (!plan) return;
+    if (!plan || savedId) return;
     try {
       const saved = await savePlan(plan);
+      setSavedId(saved.id);
+      let pantryAdded = 0;
+      let recipesAdded = 0;
+      let signedInArchive = false;
+      try {
+        const archived = await archivePlanToKitchen(plan);
+        pantryAdded = archived.pantryAdded;
+        recipesAdded = archived.recipesAdded;
+        signedInArchive = archived.signedIn;
+      } catch {
+        // The plan itself saved; kitchen stocking can be retried by saving again.
+      }
+      const extras = [
+        pantryAdded > 0
+          ? `${pantryAdded} ${pantryAdded === 1 ? "ingredient" : "ingredients"} on your pantry shelf`
+          : null,
+        recipesAdded > 0
+          ? `${recipesAdded} ${recipesAdded === 1 ? "dish" : "dishes"} in My recipes`
+          : null,
+      ].filter(Boolean);
+      const tail = extras.length > 0 ? ` ${extras.join(" and ")}.` : "";
       if (saved.syncStatus === "queued") {
-        toast("Saved on this device. It will sync when the connection returns.");
+        toast(`Saved on this device. It will sync when the connection returns.${tail}`);
       } else {
-        toast.success("Saved to your kitchen board.");
+        toast.success(
+          `Saved to your kitchen board.${
+            signedInArchive || pantryAdded > 0 ? tail : ""
+          }`,
+        );
       }
     } catch {
       toast.error("Could not save the plan.");
@@ -368,6 +412,15 @@ export default function PlannerForm() {
             Use an example pantry
           </button>
         </div>
+        {pantryPulled > 0 && (
+          <p className="mb-3 text-xs text-mute">
+            Pulled {pantryPulled} {pantryPulled === 1 ? "item" : "items"} from your{" "}
+            <Link href="/pantry" className="font-bold text-herb underline underline-offset-4">
+              pantry shelf
+            </Link>
+            . Edit the shelf any time; saving a plan stocks it for you.
+          </p>
+        )}
 
         <TagField
           id="ingredients"
@@ -539,10 +592,19 @@ export default function PlannerForm() {
             <button
               type="button"
               onClick={() => void doSave()}
-              className="rounded-sm border border-herb bg-card px-5 py-3 text-base font-bold text-herb transition-colors hover:bg-herb hover:text-paper"
+              disabled={savedId !== null}
+              className="rounded-sm border border-herb bg-card px-5 py-3 text-base font-bold text-herb transition-colors hover:bg-herb hover:text-paper disabled:border-line disabled:text-mute disabled:hover:bg-card"
             >
-              Save to my kitchen
+              {savedId ? "Saved to my kitchen" : "Save to my kitchen"}
             </button>
+            {savedId && (
+              <Link
+                href="/saved"
+                className="text-sm font-bold text-herb underline underline-offset-4"
+              >
+                Open my kitchen
+              </Link>
+            )}
           </div>
           <PlanView plan={plan} />
         </div>

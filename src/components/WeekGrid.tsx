@@ -49,7 +49,9 @@ export default function WeekGrid({ plan }: { plan: MealPlanResult }) {
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-3">
         <p className="text-sm text-mute">
           {plan.mealPlan.length} {plan.mealPlan.length === 1 ? "day" : "days"} ·{" "}
-          {plan.shoppingList.length} items to buy
+          {plan.shoppingList.length === 0
+            ? "no shopping needed"
+            : `${plan.shoppingList.length} items to buy`}
         </p>
         <p className="font-display text-xl font-semibold">
           {pesos(plan.financialSummary.totalEstimatedCost)}

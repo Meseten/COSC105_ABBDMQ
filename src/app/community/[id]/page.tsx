@@ -10,6 +10,7 @@ import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PlanView from "@/components/PlanView";
 import { getSignedInUserId, savePlan } from "@/lib/plans";
+import { archivePlanToKitchen } from "@/lib/kitchen-sync";
 import {
   bumpPostView,
   deleteSharedPlan,
@@ -220,10 +221,27 @@ export default function SharedPlanPage() {
                   type="button"
                   onClick={async () => {
                     const saved = await savePlan(plan.plan);
+                    let stocked = 0;
+                    try {
+                      const archived = await archivePlanToKitchen(plan.plan, {
+                        stockPantry: false,
+                      });
+                      stocked = archived.recipesAdded;
+                    } catch {
+                      // The copy itself succeeded; the kitchen shelves can catch up later.
+                    }
                     if (saved.syncStatus === "queued") {
-                      toast("Copied on this device. It will sync when the connection returns.");
+                      toast(
+                        `Copied on this device. It will sync when the connection returns.${
+                          stocked > 0 ? " Pantry and recipes stocked too." : ""
+                        }`,
+                      );
                     } else {
-                      toast.success("Copied to your kitchen.");
+                      toast.success(
+                        `Copied to your kitchen.${
+                          stocked > 0 ? " Pantry and recipes stocked too." : ""
+                        }`,
+                      );
                     }
                   }}
                   className="min-h-10 rounded-sm border border-herb px-4 py-2 text-sm font-bold text-herb transition-colors hover:bg-herb hover:text-paper"

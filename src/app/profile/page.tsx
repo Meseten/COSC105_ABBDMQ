@@ -13,10 +13,12 @@ import { signOut, useProfile, useSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { loadCrewCounts } from "@/lib/social";
 import { loadPlans } from "@/lib/plans";
+import { loadPantry } from "@/lib/pantry";
 import type { SavedPlan } from "@/lib/types";
 import { useSaveData } from "@/lib/use-save-data";
 import { useEffect, useState } from "react";
 import {
+  BookOpen,
   Check,
   ChevronRight,
   CircleHelp,
@@ -60,6 +62,9 @@ export default function ProfilePage() {
   const [crew, setCrew] = useState({ following: 0, followers: 0 });
   const [plans, setPlans] = useState<SavedPlan[] | null>(null);
   const [posts, setPosts] = useState<ProfilePost[] | null>(null);
+  const [kitchen, setKitchen] = useState<{ pantry: number; recipes: number } | null>(
+    null,
+  );
   const crewTarget = profile?.id;
 
   useEffect(() => {
@@ -76,6 +81,31 @@ export default function ProfilePage() {
     let alive = true;
     void loadPlans().then((list) => {
       if (alive) setPlans(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [profile]);
+
+  // Real shelf counts, so the profile never looks empty while the pantry,
+  // cookbook and grocery lists are full.
+  useEffect(() => {
+    if (!profile) return;
+    const sb = db();
+    if (!sb) {
+      setKitchen({ pantry: 0, recipes: 0 });
+      return;
+    }
+    let alive = true;
+    void Promise.all([
+      loadPantry(),
+      sb
+        .from("personal_recipes")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", profile.id),
+    ]).then(([pantry, recipes]) => {
+      if (!alive) return;
+      setKitchen({ pantry: pantry.length, recipes: recipes.count ?? 0 });
     });
     return () => {
       alive = false;
@@ -146,6 +176,11 @@ export default function ProfilePage() {
     );
   }
 
+  const groceryLists = (plans ?? []).filter((p) => p.plan.shoppingList.length > 0);
+  const groceryItems = groceryLists.reduce(
+    (acc, p) => acc + p.plan.shoppingList.length,
+    0,
+  );
   const level = profile.level;
   const floor = LEVELS[level - 1] ?? 0;
   const ceil = LEVEL_TOPS[level - 1] ?? floor + 400;
@@ -265,6 +300,61 @@ export default function ProfilePage() {
           shared={profile.share_count}
         />
 
+        {/* What is actually in this kitchen, not just the boards. */}
+        <section className="mt-2 border-t border-line px-5 py-4 sm:px-7" aria-label="Your kitchen">
+          <h2 className="flex items-baseline justify-between text-sm font-bold">
+            Your kitchen
+            <Link href="/guide" className="text-[11px] font-normal text-mute underline underline-offset-4">
+              How it fits together
+            </Link>
+          </h2>
+          <ul className="mt-3 grid grid-cols-3 gap-2">
+            {[
+              {
+                href: "/pantry",
+                label: "pantry items",
+                value: kitchen?.pantry ?? null,
+                Icon: PackageOpen,
+                note: "",
+              },
+              {
+                href: "/groceries",
+                label: groceryLists.length === 1 ? "grocery list" : "grocery lists",
+                value: plans === null ? null : groceryLists.length,
+                Icon: ShoppingCart,
+                note: groceryItems > 0 ? `${groceryItems} to buy` : "",
+              },
+              {
+                href: "/recipes",
+                label: "recipes",
+                value: kitchen?.recipes ?? null,
+                Icon: NotebookPen,
+                note: "",
+              },
+            ].map(({ href, label, value, Icon, note }) => (
+              <li key={href}>
+                <Link
+                  href={href}
+                  className="flex h-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-2 py-3 text-center transition-colors active:bg-paper-deep hover:border-herb"
+                >
+                  <Icon className="size-4 text-herb" aria-hidden="true" />
+                  <span className="font-display text-xl font-semibold">
+                    {value === null ? "-" : value}
+                  </span>
+                  <span className="text-[11px] leading-tight text-mute">{label}</span>
+                  {note && <span className="text-[10px] font-bold text-sun-deep">{note}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {kitchen !== null && kitchen.pantry === 0 && kitchen.recipes === 0 && (
+            <p className="mt-2 text-xs text-mute">
+              The shelves are still empty. Save a plan and its ingredients land in the
+              pantry and its dishes in My recipes.
+            </p>
+          )}
+        </section>
+
         {/* The grid: every board this cook shared, three across like a feed. */}
         <section className="mt-4 border-t border-line">
           <h2 className="flex items-baseline justify-between px-5 pt-3 text-sm font-bold sm:px-7">
@@ -374,6 +464,7 @@ export default function ProfilePage() {
             { href: "/recipes", label: "My recipes", Icon: NotebookPen },
             { href: "/settings", label: "Account settings", Icon: Settings },
             { href: "/friends", label: "My comares", Icon: Users },
+            { href: "/guide", label: "How to use coci", Icon: BookOpen },
             { href: "/help", label: "Help and feedback", Icon: CircleHelp },
           ].map(({ href, label, Icon }) => (
             <Link

@@ -53,6 +53,12 @@ export default function Home() {
             <HowStep n="2">Gemini drafts each dish, step by step.</HowStep>
             <HowStep n="3">You shop with the built list and cook.</HowStep>
           </ol>
+          <Link
+            href="/guide"
+            className="mt-4 inline-flex text-sm font-bold text-herb underline underline-offset-4"
+          >
+            See the full walkthrough, pantry to cookbook
+          </Link>
         </section>
 
         <HomeFeed />

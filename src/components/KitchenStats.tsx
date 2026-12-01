@@ -1,6 +1,7 @@
 "use client";
 
 import { pesos, type SavedPlan } from "@/lib/types";
+import { estimatePantryUsed } from "@/lib/prices";
 
 function startOfWeek(d: Date): Date {
   const x = new Date(d);
@@ -42,6 +43,10 @@ export default function KitchenStats({ plans }: { plans: SavedPlan[] | null }) {
   }
   const max = Math.max(1, ...buckets.map((b) => b.total));
   const spent = buckets.reduce((acc, b) => acc + b.total, 0);
+  const pantryUsed = plans.reduce(
+    (acc, plan) => acc + estimatePantryUsed(plan.plan),
+    0,
+  );
   const dinners = new Map<string, number>();
   for (const plan of plans) {
     for (const day of plan.plan.mealPlan) {
@@ -60,7 +65,7 @@ export default function KitchenStats({ plans }: { plans: SavedPlan[] | null }) {
         <span className="text-[11px] font-normal text-mute">six weeks back</span>
       </h2>
       <p className="mt-0.5 text-xs text-mute">
-        Estimated shopping totals from the plans you saved.
+        What the saved plans say you still have to buy at the market.
       </p>
 
       <div className="mt-4 flex items-end gap-2" role="img" aria-label="Spend per week">
@@ -85,9 +90,21 @@ export default function KitchenStats({ plans }: { plans: SavedPlan[] | null }) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-3">
-        <p className="text-sm text-mute">Six-week estimate</p>
+        <p className="text-sm text-mute">Six-week groceries to buy</p>
         <p className="font-display text-xl font-semibold">{pesos(spent)}</p>
       </div>
+      {pantryUsed > 0 && (
+        <p className="mt-1 text-xs text-mute">
+          Plus about {pesos(pantryUsed)} of pantry stock those plans already used,
+          which is why some weeks show no grocery spend.
+        </p>
+      )}
+      {spent === 0 && plans.length > 0 && (
+        <p className="mt-2 rounded-sm bg-paper-deep px-3 py-2 text-xs text-mute">
+          No market spend is recorded for these plans: every shopping list came back
+          empty because the pantry covered the dishes.
+        </p>
+      )}
 
       {top.length > 0 && (
         <div className="mt-4">

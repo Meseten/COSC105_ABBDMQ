@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
+import { ListRowsSkeleton } from "@/components/PageSkeletons";
 import Footer from "@/components/Footer";
 import { getSignedInUserId } from "@/lib/plans";
 import {
@@ -477,9 +478,9 @@ export default function CommunityPage() {
         )}
 
         {shown === null ? (
-          <p className="border-t border-line px-5 py-8 text-sm text-mute sm:px-7">
-            <span className="simmer">Walking the stalls...</span>
-          </p>
+          <div className="px-5 sm:px-7">
+            <ListRowsSkeleton rows={4} circle />
+          </div>
         ) : shown.length === 0 ? (
           <div className="border-t border-line px-5 py-10 sm:px-7">
             <p className="text-base font-bold">No posts here yet</p>

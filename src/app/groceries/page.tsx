@@ -27,6 +27,7 @@ import SwipeToDelete from "@/components/SwipeToDelete";
 import { loadChecks, setAllChecks, setCheck } from "@/lib/grocery";
 import { restockPantry } from "@/lib/pantry";
 import { estimateItemCost } from "@/lib/prices";
+import { Bar, ListRowsSkeleton } from "@/components/PageSkeletons";
 import { pesos, type SavedPlan } from "@/lib/types";
 
 interface LineForm {
@@ -174,9 +175,13 @@ export default function GroceriesPage() {
         </section>
 
         {plans === null ? (
-          <p className="py-8 text-sm text-mute">
-            <span className="simmer">Grabbing your lists...</span>
-          </p>
+          <div>
+            <Bar className="h-3 w-14" />
+            <Bar className="mt-2 h-11 w-full max-w-md rounded-md" />
+            <Bar className="mt-4 h-3 w-64 max-w-full" />
+            <Bar className="mt-2 h-2 w-full rounded-full" />
+            <ListRowsSkeleton rows={4} circle />
+          </div>
         ) : plans.length === 0 ? (
           <div className="index-card max-w-xl p-6">
             <p className="font-display text-xl font-semibold">No shopping lists yet</p>

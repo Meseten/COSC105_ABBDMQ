@@ -9,6 +9,7 @@ import Footer from "@/components/Footer";
 import Avatar from "@/components/Avatar";
 import KitchenStats from "@/components/KitchenStats";
 import WeeklyRecap from "@/components/WeeklyRecap";
+import { BoardsGridSkeleton, ProfileSkeleton, Bar } from "@/components/PageSkeletons";
 import { signOut, useProfile, useSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { loadCrewCounts } from "@/lib/social";
@@ -28,6 +29,7 @@ import {
   LogOut,
   NotebookPen,
   PackageOpen,
+  RotateCcw,
   Settings,
   ShoppingCart,
   Users,
@@ -62,15 +64,20 @@ export default function ProfilePage() {
   const [crew, setCrew] = useState({ following: 0, followers: 0 });
   const [plans, setPlans] = useState<SavedPlan[] | null>(null);
   const [posts, setPosts] = useState<ProfilePost[] | null>(null);
-  const [kitchen, setKitchen] = useState<{ pantry: number; recipes: number } | null>(
-    null,
-  );
+  const [kitchen, setKitchen] = useState<{
+    pantry: number;
+    recipes: number;
+    failed: boolean;
+  } | null>(null);
+  const [kitchenReload, setKitchenReload] = useState(0);
   const crewTarget = profile?.id;
 
   useEffect(() => {
     if (!crewTarget) return;
     let alive = true;
-    void loadCrewCounts(crewTarget).then((c) => alive && setCrew(c));
+    void loadCrewCounts(crewTarget)
+      .then((c) => alive && setCrew(c))
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -79,38 +86,56 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!profile) return;
     let alive = true;
-    void loadPlans().then((list) => {
-      if (alive) setPlans(list);
-    });
+    void loadPlans()
+      .then((list) => {
+        if (alive) setPlans(list);
+      })
+      .catch(() => {
+        if (alive) setPlans([]);
+      });
     return () => {
       alive = false;
     };
   }, [profile]);
 
   // Real shelf counts, so the profile never looks empty while the pantry,
-  // cookbook and grocery lists are full.
+  // cookbook and grocery lists are full. Each source settles on its own, so
+  // one failed read cannot hang the tiles or reject the whole effect.
   useEffect(() => {
     if (!profile) return;
     const sb = db();
     if (!sb) {
-      setKitchen({ pantry: 0, recipes: 0 });
+      setKitchen({ pantry: 0, recipes: 0, failed: false });
       return;
     }
     let alive = true;
-    void Promise.all([
-      loadPantry(),
+    setKitchen(null);
+    const pantryResult = loadPantry()
+      .then((items) => ({ count: items.length, ok: true }))
+      .catch(() => ({ count: 0, ok: false }));
+    const recipeResult = Promise.resolve(
       sb
         .from("personal_recipes")
         .select("id", { count: "exact", head: true })
         .eq("user_id", profile.id),
-    ]).then(([pantry, recipes]) => {
+    )
+      .then(({ count, error }) => ({
+        count: error ? 0 : count ?? 0,
+        ok: !error,
+      }))
+      .catch(() => ({ count: 0, ok: false }));
+    void Promise.all([pantryResult, recipeResult]).then(([pantry, recipes]) => {
       if (!alive) return;
-      setKitchen({ pantry: pantry.length, recipes: recipes.count ?? 0 });
+      setKitchen({
+        pantry: pantry.count,
+        recipes: recipes.count,
+        failed: !pantry.ok || !recipes.ok,
+      });
     });
     return () => {
       alive = false;
     };
-  }, [profile]);
+  }, [profile, kitchenReload]);
 
   // The profile grid: boards this cook put on the community board.
   useEffect(() => {
@@ -121,15 +146,20 @@ export default function ProfilePage() {
       return;
     }
     let alive = true;
-    void sb
-      .from("shared_plans")
-      .select("id, title, photo_url, like_count")
-      .eq("user_id", profile.id)
-      .is("hidden_at", null)
-      .order("created_at", { ascending: false })
-      .limit(30)
+    void Promise.resolve(
+      sb
+        .from("shared_plans")
+        .select("id, title, photo_url, like_count")
+        .eq("user_id", profile.id)
+        .is("hidden_at", null)
+        .order("created_at", { ascending: false })
+        .limit(30),
+    )
       .then(({ data }) => {
         if (alive) setPosts((data ?? []) as ProfilePost[]);
+      })
+      .catch(() => {
+        if (alive) setPosts([]);
       });
     return () => {
       alive = false;
@@ -144,12 +174,7 @@ export default function ProfilePage() {
   if (session === undefined) {
     return (
       <>
-        <Masthead />
-        <main id="pp-main" className="mx-auto w-full max-w-xl px-5 py-12 sm:px-7">
-          <p className="text-sm text-mute">
-            <span className="simmer">Checking your apron...</span>
-          </p>
-        </main>
+        <ProfileSkeleton />
         <Footer />
       </>
     );
@@ -338,21 +363,39 @@ export default function ProfilePage() {
                   className="flex h-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-2 py-3 text-center transition-colors active:bg-paper-deep hover:border-herb"
                 >
                   <Icon className="size-4 text-herb" aria-hidden="true" />
-                  <span className="font-display text-xl font-semibold">
-                    {value === null ? "-" : value}
-                  </span>
+                  {value === null ? (
+                    <Bar className="my-1 h-6 w-8" />
+                  ) : (
+                    <span className="font-display text-xl font-semibold">{value}</span>
+                  )}
                   <span className="text-[11px] leading-tight text-mute">{label}</span>
                   {note && <span className="text-[10px] font-bold text-sun-deep">{note}</span>}
                 </Link>
               </li>
             ))}
           </ul>
-          {kitchen !== null && kitchen.pantry === 0 && kitchen.recipes === 0 && (
-            <p className="mt-2 text-xs text-mute">
-              The shelves are still empty. Save a plan and its ingredients land in the
-              pantry and its dishes in My recipes.
-            </p>
+          {kitchen?.failed && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-mute">
+              <span>Some kitchen counts did not load.</span>
+              <button
+                type="button"
+                onClick={() => setKitchenReload((n) => n + 1)}
+                className="inline-flex min-h-8 items-center gap-1 rounded-full bg-paper-deep px-3 font-bold text-herb transition-colors active:opacity-70"
+              >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                Retry
+              </button>
+            </div>
           )}
+          {kitchen !== null &&
+            !kitchen.failed &&
+            kitchen.pantry === 0 &&
+            kitchen.recipes === 0 && (
+              <p className="mt-2 text-xs text-mute">
+                The shelves are still empty. Save a plan and its ingredients land in the
+                pantry and its dishes in My recipes.
+              </p>
+            )}
         </section>
 
         {/* The grid: every board this cook shared, three across like a feed. */}
@@ -364,9 +407,7 @@ export default function ProfilePage() {
             )}
           </h2>
           {posts === null ? (
-            <p className="px-5 py-6 text-sm text-mute sm:px-7">
-              <span className="simmer">Opening the cabinet...</span>
-            </p>
+            <BoardsGridSkeleton />
           ) : posts.length === 0 ? (
             <div className="px-5 py-6 sm:px-7">
               <p className="text-sm text-mute">

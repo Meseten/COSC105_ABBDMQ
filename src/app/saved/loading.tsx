@@ -1,5 +1,5 @@
-import RouteSkeleton from "@/components/RouteSkeleton";
+import { SavedSkeleton } from "@/components/PageSkeletons";
 
 export default function SavedLoading() {
-  return <RouteSkeleton label="Loading your kitchen" rows={3} />;
+  return <SavedSkeleton />;
 }

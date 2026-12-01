@@ -1,5 +1,5 @@
-import RouteSkeleton from "@/components/RouteSkeleton";
+import { PantrySkeleton } from "@/components/PageSkeletons";
 
 export default function PantryLoading() {
-  return <RouteSkeleton label="Opening the pantry shelf" rows={5} />;
+  return <PantrySkeleton />;
 }

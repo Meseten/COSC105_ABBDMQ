@@ -1,5 +1,5 @@
-import RouteSkeleton from "@/components/RouteSkeleton";
+import { ProfileSkeleton } from "@/components/PageSkeletons";
 
 export default function ProfileLoading() {
-  return <RouteSkeleton label="Loading your profile" rows={2} />;
+  return <ProfileSkeleton />;
 }

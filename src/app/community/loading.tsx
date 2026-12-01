@@ -1,5 +1,5 @@
-import RouteSkeleton from "@/components/RouteSkeleton";
+import { CommunitySkeleton } from "@/components/PageSkeletons";
 
 export default function CommunityLoading() {
-  return <RouteSkeleton label="Loading the community board" rows={3} />;
+  return <CommunitySkeleton />;
 }

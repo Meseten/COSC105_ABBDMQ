@@ -2,6 +2,7 @@
 
 import { pesos, type SavedPlan } from "@/lib/types";
 import { estimatePantryUsed } from "@/lib/prices";
+import { ChartSkeleton } from "@/components/PageSkeletons";
 
 function startOfWeek(d: Date): Date {
   const x = new Date(d);
@@ -19,9 +20,7 @@ export default function KitchenStats({ plans }: { plans: SavedPlan[] | null }) {
     return (
       <section className="mt-2 border-t border-line px-5 py-4 sm:px-7">
         <h2 className="text-sm font-bold">This week</h2>
-        <p className="mt-2 text-sm text-mute">
-          <span className="simmer">Counting the receipts...</span>
-        </p>
+        <ChartSkeleton />
       </section>
     );
   }

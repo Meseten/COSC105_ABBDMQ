@@ -21,6 +21,7 @@ import {
   type PantryItem,
 } from "@/lib/pantry";
 import { showUndo } from "@/lib/undo";
+import { ListRowsSkeleton } from "@/components/PageSkeletons";
 
 const QUICK = ["eggs", "rice", "garlic", "onion", "tomato", "canned tuna", "soy sauce", "vinegar"];
 
@@ -284,9 +285,9 @@ export default function PantryPage() {
         </div>
 
         {items === null ? (
-          <p className="py-8 text-sm text-mute">
-            <span className="simmer">Opening the cupboard...</span>
-          </p>
+          <div className="mt-2">
+            <ListRowsSkeleton rows={5} />
+          </div>
         ) : items.length === 0 ? (
           <div className="mt-2 border-t border-line py-8">
             <p className="text-base font-bold">Bare shelves</p>

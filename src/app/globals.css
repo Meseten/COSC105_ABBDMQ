@@ -309,6 +309,34 @@ textarea::placeholder {
   animation: pp-simmer 1.2s ease-in-out infinite;
 }
 
+/* Skeleton blocks carry the shape of the page that is still loading. */
+@keyframes pp-skeleton {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.pp-skeleton {
+  background-image: linear-gradient(
+    90deg,
+    var(--paper-deep) 25%,
+    var(--line) 37%,
+    var(--paper-deep) 63%
+  );
+  background-size: 300% 100%;
+  animation: pp-skeleton 1.6s ease-in-out infinite;
+  border-radius: 0.375rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-skeleton {
+    animation: none;
+    background-image: none;
+    background-color: var(--paper-deep);
+  }
+}
+
 /* Print: keep the plan, drop the chrome, let cards breathe onto the sheet. */
 @page {
   margin: 14mm;

@@ -1,5 +1,5 @@
-import RouteSkeleton from "@/components/RouteSkeleton";
+import { RecipesSkeleton } from "@/components/PageSkeletons";
 
 export default function RecipesLoading() {
-  return <RouteSkeleton label="Leafing through your recipes" rows={4} />;
+  return <RecipesSkeleton />;
 }

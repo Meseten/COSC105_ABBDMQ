@@ -30,6 +30,7 @@ import { BOARD_TAGS, TAG_LIMIT } from "@/lib/tags";
 import type { PublicPlan } from "@/lib/community";
 import { pesos, type SavedPlan } from "@/lib/types";
 import { showUndo } from "@/lib/undo";
+import { ListRowsSkeleton } from "@/components/PageSkeletons";
 
 function fmtDate(iso: string): string {
   try {
@@ -309,9 +310,7 @@ function ToTryShelf() {
         </form>
       </section>
       {loadingShelf ? (
-        <p className="mt-4 text-sm text-mute">
-          <span className="simmer">Opening {shelfName}...</span>
-        </p>
+        <ListRowsSkeleton rows={2} />
       ) : visibleRows && visibleRows.length === 0 ? (
         <p className="mt-4 border-t border-line pt-4 text-sm text-mute">
           No boards on this shelf yet. Pick “All saved” and add one below.
@@ -565,9 +564,7 @@ export default function SavedPage() {
         )}
 
         {plans === null ? (
-          <p className="py-8 text-sm text-mute">
-            <span className="simmer">Prepping the kitchen...</span>
-          </p>
+          <ListRowsSkeleton rows={4} />
         ) : plans.length === 0 ? (
           <div className="max-w-xl border-t border-line py-8">
             <p className="text-base font-bold">The kitchen is empty</p>

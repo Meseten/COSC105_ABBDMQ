@@ -23,6 +23,7 @@ import { useSession } from "@/lib/auth";
 import { getSignedInUserId } from "@/lib/plans";
 import { authHeaders } from "@/lib/api";
 import { removePhoto } from "@/lib/photos";
+import { ListRowsSkeleton } from "@/components/PageSkeletons";
 
 interface Recipe {
   id: string;
@@ -483,9 +484,7 @@ export default function RecipesPage() {
             </div>
 
             {recipes === null ? (
-              <p className="py-8 text-sm text-mute">
-                <span className="simmer">Leafing through the cookbook...</span>
-              </p>
+              <ListRowsSkeleton rows={4} circle />
             ) : recipes.length === 0 ? (
               <div className="mb-10 max-w-xl border-t border-line py-8">
                 <p className="text-base font-bold">No pages yet</p>

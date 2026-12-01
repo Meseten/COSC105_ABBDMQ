@@ -23,6 +23,7 @@ import {
 } from "@/lib/push";
 import { loadBlockedCooks, unblockUser, type BlockedCook } from "@/lib/blocks";
 import LanguagePicker from "@/components/LanguagePicker";
+import { SettingsSkeleton } from "@/components/PageSkeletons";
 
 /** Reads the current look: stored pick, or system when nothing chose yet. */
 type ThemeChoice = "system" | "light" | "dark";
@@ -135,13 +136,7 @@ export default function SettingsPage() {
   if (session === undefined) {
     return (
       <>
-        <Masthead />
-        <main id="pp-main" className="mx-auto max-w-2xl px-5 py-12">
-          <BackButton fallbackHref="/" label="Back to the planner" />
-          <p className="text-sm text-mute">
-            <span className="simmer">Opening the settings drawer...</span>
-          </p>
-        </main>
+        <SettingsSkeleton />
         <Footer />
       </>
     );

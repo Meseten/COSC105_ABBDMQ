@@ -45,6 +45,10 @@ not started.
 | Offline write queue | Offline only reads today | A local-storage mutation queue replays failed plan, pantry and grocery writes on the next load; the device copy stays usable meanwhile | done |
 | Data export | RA 10173 portability is promised in prose | One JSON download of profile, plans, pantry, recipes, posts, comments, follows, notifications and saved boards; any query failure aborts the file | done |
 | Recipe-complete plans | A plan named dishes but did not carry the recipe a cook needs | Gemini returns prep time, quantified ingredients and ordered steps per meal; PlanView, Cook mode and the text export show them | done |
+| Connected kitchen | Pantry, plan and cookbook were separate shelves | Saving a plan stocks its ingredients on the pantry shelf (deduped), files every dish in My recipes, and makes its grocery list; Pour into the planner and Stock from saved plans close the gaps | done |
+| Honest peso totals | Old plans could show a silent ₱0 because line prices were missing | `repairPlan()` on read fills prices from the local market table and rebuilds the summary; empty lists say "nothing to buy" and show the pantry value used | done |
+| Grocery line editing and restock | The market list could only be ticked | Pencil edits name, amount or price with totals rebuilt in the saved plan; add and remove lines; Move picked to pantry restocks | done |
+| In-app guide | The loop needed explaining outside the presentation | `/guide` walks pantry → plan → save → shop, grocery editing, trips and the ₱0 case, linked from home, pantry, profile, settings and help | done |
 | Weekly recap | XP and streaks exist but never report back | Sunday card on `/profile` with streak, xp and plans | done |
 
 ## Polish and platform
@@ -71,7 +75,7 @@ not started.
 | Error capture | Route failures log structured JSON through `onRequestError`; `global-error.tsx` posts bounded client crashes to `/api/client-error`. Vercel logs are the backend; Sentry can be added later. | done |
 | Account erasure | Security-definer `delete_my_account()` removes every user-owned row, including explicit block and follow-request deletes, then the auth user; Settings exposes the confirmed action under RA 10173. | done |
 | Community write caps | Before-insert triggers cap posts, comments and likes per account per 24 hours. | done |
-| Unit tests | Vitest covers `parsePlanResult`, `photoProblem` and the AI input validator; `npm run test:unit` runs in CI. | done |
+| Unit tests | Vitest covers `parsePlanResult`, `repairPlan`, `photoProblem`, the AI input validator and the password policy (34 tests in 6 files); `npm run test:unit` runs in CI. | done |
 | Migration drift | `supabase/README.md` lists order, manual apply steps and drift queries; all 28 files are applied to the live project. | done |
 | Dependabot | Weekly grouped npm updates for Next/React and Supabase. | done |
 | Accessibility audit with assistive-tech users | Cannot be performed from a coding session; needs real participants and a script. | external, pending |

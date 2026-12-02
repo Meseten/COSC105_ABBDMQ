@@ -17,7 +17,7 @@ that exists and the residual risk.
 
 Measured locally (production build, dev-server model calls add network time):
 
-- Page weight: first-load JS shared by all routes ≈ 103 kB; heaviest route ≈ 185 kB.
+- Page weight: first-load JS shared by all routes ≈ 103 kB; heaviest route ≈ 220 kB.
 - Static generation: marketing/legal/login/community shells are prerendered; only personalized pages render dynamically.
 - AI latency: plan generation 3.5–4.3 s end-to-end via `gemini-3.5-flash-lite` (low thinking), chat 2.2 s; a model-failover chain prevents the 404/timeout stalls seen earlier (single-digit-second worst case with retries across three lanes).
 - Rate limiting + input caps on both AI routes bound worst-case cost and latency under abuse.
@@ -81,12 +81,46 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
 - Grocery deletion edits the saved plan's shopping list locally and mirrors the changed plan data to `meal_plans`, so a removed row does not return on reload.
 - Checked: `tsc --noEmit`, `eslint .` and `next build` pass; production HTML returns 200 for home, chat and groceries, and carries the interactive-widget viewport, Apple web-app/startup-image tags and a 200 splash PNG. Gestures, haptics and the installed-PWA badge were not exercised on a physical phone.
 
+## 6h. Connected kitchen, cost repair and guide (2 December 2026)
+
+- Kitchen loop: saving a plan calls `archivePlanToKitchen()`. `restockPantry()` adds
+  the plan's request ingredients with normalized duplicate names skipped, and
+  `fileMeals()` inserts every distinct meal into `personal_recipes` with its prep
+  time, ingredients and steps. The home form starts from the pantry shelf; the pantry
+  page can pour the shelf into the planner or backfill older plans with **Stock from
+  saved plans**. A plan copied from a board files its dishes only, never the author's
+  pantry.
+- Cost repair: `repairPlan()` runs on every saved-plan read (local and cloud), fills
+  missing line prices from the local market table, rebuilds `financialSummary` so the
+  total matches the list, restores a usable request on very old rows, and persists the
+  repair once when signed in. An empty shopping list is labelled **nothing to buy** and
+  shows `estimatePantryUsed()`, so ₱0 is an explained pantry-covered case rather than a
+  broken price.
+- Grocery editing: pencil edits a line's name, amount or price and the plan total
+  follows through `updateShoppingItem`; `addShoppingItem` and `removeShoppingItem`
+  handle extras and mistakes; **Move picked to pantry** restocks ticked lines. The page
+  links to the guide's grocery section.
+- Guide page: `/guide` walks the loop end to end, explains grocery trips and the ₱0
+  case, and answers the common questions. Linked from home, pantry, profile, settings
+  and help.
+- Loading and media: added page skeletons (`PageSkeletons` + `loading.tsx`) for search,
+  notifications, friends, post detail, recipe detail, cook profile, chat, assistant and
+  moderation, and replaced the remaining inline loading text with skeleton shapes.
+  Deleting a comment now removes its photo; a failed comment or share post removes the
+  photo it just uploaded; the share dialog clears and revokes its preview on close; chat
+  send guards double taps. Comments and comment-likes load in parallel, and the layout
+  preconnects to Supabase.
+- Checks: `npx tsc --noEmit`, `npx eslint .`, `npm run test:unit` (34/34) and
+  `npm run build` (40 routes, 94 precached assets) pass. Production `/` and
+  `/community/chat` return 200. The new loading and photo work was not re-exercised in
+  a signed-in browser run; hosted CAPTCHA still blocks headless sign-in.
+
 ## 7. Maintainability
 
 - Modularity: pages → components → lib/engine split; no cross-import cycles; server-only markers on the Gemini client.
 - Type safety: `tsc --noEmit` clean (0 errors); strict mode.
-- Unit tests: Vitest covers `parsePlanResult`, the photo type/size gate and the AI input validator; `npm run test:unit` runs them in CI before the build.
-- End-to-end tests: a Playwright suite in `tests/e2e` covers the community flow, the signed-in write path (pantry row, grocery tick, owner post edit), avatar upload and removal, widths at 375 and 768, email/password sign-in, the desktop rail gutter and centered column, the comares lists (follow, unfollow, guest gate), the kitchen talk room (composer above the tab bar, own bubble, delete), the enforced nonce CSP, the signed-out 401s on both AI routes, and the client-side AI input gate (mash and non-food refusals). The full feature suite passed 40/40 on 30 November 2026; the 3 release-readiness specs (health, OG image, client-error origin) and the signed-in server-gate spec also passed. Run `npm test` against a dev server on 127.0.0.1:37999 before a release.
+- Unit tests: Vitest covers `parsePlanResult`, `repairPlan`, the photo type/size gate, the AI input validator and the hosted password policy (34 tests in 6 files); `npm run test:unit` runs them in CI before the build.
+- End-to-end tests: a Playwright suite in `tests/e2e` covers the community flow, the signed-in write path (pantry row, grocery tick, owner post edit), avatar upload and removal, widths at 375 and 768, email/password sign-in, the desktop rail gutter and centered column, the comares lists (follow, unfollow, guest gate), the kitchen talk room (composer above the tab bar, own bubble, delete), the enforced nonce CSP, the signed-out 401s on both AI routes, and the client-side AI input gate (mash and non-food refusals). The signed-in suite passed 44/44 against a production build on 1 December 2026 with the hosted CAPTCHA temporarily disabled, then CAPTCHA was restored. Run `npm test` against a dev server on 127.0.0.1:37999 before a release.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, lint, `tsc --noEmit`, `npm run test:unit`, `npm audit --audit-level=high` and the production build on every push and pull request. A second job runs the Playwright suite on port 37999 when the Supabase repository secrets exist and records a skip in the job summary when they do not.
 - Migrations: versioned SQL files `0001` through `20261201_revoke_destructive_grants.sql` (including the notification lockdown, the plan-likes read policy, the explicit erasure coverage and the browser-role destructive-grant revoke) record the database state; `supabase/README.md` lists the order, the manual apply process and the drift queries. Destructive changes are documented inline. All files were applied to the live project on 1 December 2026 and the security objects were read back.
 - Dependency upkeep: `.github/dependabot.yml` opens grouped weekly npm pull requests for Next/React and Supabase.
@@ -110,7 +144,7 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
 
 ## 6d. Code-level production pass (30 November 2026)
 
-- PWA assets are real files at every declared size: `icon-192`, `icon-512`, a dedicated full-bleed maskable icon with the mark inside Android's 80% safe zone, a 180 px Apple touch icon and a PNG-backed `favicon.ico`. The manifest and root metadata point at the right files instead of a missing 512 fallback. `scripts/build-sw.mjs` runs before dev/build and again in `postbuild`, stamping a content/commit-derived cache version and the 79 hashed `_next/static` assets of that build into `public/sw.js`; the current build has 80.
+- PWA assets are real files at every declared size: `icon-192`, `icon-512`, a dedicated full-bleed maskable icon with the mark inside Android's 80% safe zone, a 180 px Apple touch icon and a PNG-backed `favicon.ico`. The manifest and root metadata point at the right files instead of a missing 512 fallback. `scripts/build-sw.mjs` runs before dev/build and again in `postbuild`, stamping a content/commit-derived cache version and the 79 hashed `_next/static` assets of that build into `public/sw.js`; that build had 80 assets, and the 2 December build has 94.
 - Route resilience: `loading.tsx` and `error.tsx` exist for `/community`, `/saved`, `/pantry`, `/recipes` and `/profile`; retry is local to the failing route, and the global boundary remains the last resort.
 - Realtime: chat already subscribed to `chat_messages`; the bell and full inbox now subscribe to the caller's `notifications` rows, and the table is in the `supabase_realtime` publication.
 - Discovery: `sitemap.ts` reads public, non-hidden board posts with a one-hour revalidation and keeps private cookbook rows out; `robots.ts` disallows the private routes, including the corrected `/settings` path.
@@ -209,7 +243,10 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
 - Push hardening: subscription storage and delivery accept only HTTPS endpoints on the known browser push services (FCM, Mozilla, WNS, Apple), reject credentials, non-443 ports and lookalike suffixes, and delete unsafe stored rows. The VAPID subject has no personal-email fallback, so delivery stays off until `VAPID_SUBJECT` is set. The CSP report sink now has the same 120-per-minute instance budget as the client-error sink.
 - Dependencies: `@supabase/supabase-js` 2.120.0, `jose` 6.2.19, `lucide-react` 1.85.0, `tailwind-merge` 3.7.2, `@vercel/speed-insights` 2.1.1, Tailwind 4.3.5, `@types/react` 19.3.3, and React/React DOM 19.1.10. React 19.1.10 is the backport for the CVE-2026-126187 RSC transport fix; no `react-server-dom-*` package is installed and Next 15.5.29 bundles the patched copy. `cross-spawn` stays pinned to `^7.1.2`. The stale musl-only Tailwind binary entry that broke glibc installs was removed. `next` stays on 15.5.29, the newest 15.5 patch; Dependabot PR 1 (Next 16 / React 19.3) remains a separate major migration.
 - Live database: applied `20261201_rls_index_audit.sql`, `20261202_account_erasure_coverage.sql` and `20261201_revoke_destructive_grants.sql` to `jieisfwphaiwcdclcrtw`. Read back the new `shared_plans_read` and `plan_likes_read` policies, all four indexes, the erasure function and zero `TRUNCATE` privileges for `anon`/`authenticated` on public tables.
-- Checks: `npx tsc --noEmit` passes, `npx eslint .` passes, `npm run test:unit` passes 16/16 (including the new push-endpoint cases), and `npm run build` passes 35 routes with 80 precached assets. `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities. The HTTP smoke checks return 200 for `/` and `/api/health`, and 401/503 for the protected API routes without credentials or configuration. The earlier browser pass covered the language switch and collections shelf; no new browser pass was run for this dependency/database pass.
+- Checks at that time: `npx tsc --noEmit` passed, `npx eslint .` passed,
+  `npm run test:unit` passed 16/16 (including the push-endpoint cases), and
+  `npm run build` passed 35 routes with 80 precached assets. The current 2 December
+  build is 40 routes, 94 assets and 34/34 unit tests. `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities. The HTTP smoke checks return 200 for `/` and `/api/health`, and 401/503 for the protected API routes without credentials or configuration. The earlier browser pass covered the language switch and collections shelf; no new browser pass was run for this dependency/database pass.
 
 ## Known ceilings (stated, not hidden)
 

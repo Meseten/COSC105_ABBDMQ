@@ -1,4 +1,4 @@
-# coci: features 16-30
+# coci: features 16-76
 
 Each item is backed by real code and a check. Status marks what is verified.
 
@@ -60,23 +60,29 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 69 | Remove the unmounted barcode control and duplicate offline queue | tree | PRD v1 non-goal; live queue is `sync-queue.ts` | done |
 | 70 | Mount the existing Tagalog shell dictionary | Settings language switch, tab bar, rail, account menu, offline notice | `lib/i18n.ts` device preference | done for shell copy; native review pending |
 | 71 | Complete web push delivery | `sw.js` push handler, Settings switch, `/api/push/notify` | VAPID, service-role sender, authenticated Supabase webhook, allowlisted push endpoints | done in code; hosted keys and webhook are deployment configuration |
+| 72 | Pantry, plan and cookbook work as one loop | `/`, `/pantry`, `/recipes` | `archivePlanToKitchen()`: `restockPantry()` + `fileMeals()`; planner starts from the shelf; Stock from saved plans backfills older rows | done |
+| 73 | Peso costs repaired and ₱0 explained | plan view, `/saved`, `/groceries` | `repairPlan()` on read, `estimateItemCost()` market table, `estimatePantryUsed()`, "nothing to buy" label | done |
+| 74 | Grocery lines editable and restockable | `/groceries` | `updateShoppingItem`, `addShoppingItem`, `removeShoppingItem`; totals rebuilt in the saved plan; Move picked to pantry | done |
+| 75 | Five-minute guide page | `/guide` | static walkthrough of the loop, grocery editing, trips, ₱0 case, quick answers | done |
+| 76 | Skeletons and photo/send cleanup across the app | all routes, comments, chat, share sheet | route `loading.tsx` files, shared `PageSkeletons`, comment/photo deletion, failed-send cleanup, chat send guard | done |
 
 ## Checks run
 
 - `npx tsc --noEmit` passes clean.
 - `npx eslint .` passes with no errors and no warnings.
-- `npm run test:unit` passes 16/16, including the new push-endpoint cases.
-- `npm run build` passes, all 35 routes prerender or server-render with 80
-  precached assets.
+- `npm run test:unit` passes 34/34 across 6 files, including `repairPlan`, the
+  photo gate and the hosted password policy.
+- `npm run build` passes, all 40 routes prerender or server-render with 94
+  precached assets and 103 kB shared JS.
 - `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities.
 - HTTP smoke on the production build: `/` and `/api/health` return 200; the AI,
   import and push-subscribe routes return 401 without a session; push-notify
   returns 503 until its webhook secret is configured.
-- The last full public Playwright run passed 33 tests against the dev server.
-  The 11 auth-dependent tests are blocked because the hosted Supabase project
-  has CAPTCHA enabled and headless Chromium cannot mint a Turnstile token; this
-  is an environment blocker, not an app assertion failure. The suite was not
-  rerun for the dependency/database pass.
+- The signed-in Playwright suite passed 44/44 against a production build on
+  1 December with the hosted CAPTCHA temporarily disabled; CAPTCHA was restored
+  and rejects a password grant without a token. The loading, photo and send-guard
+  changes made on 2 December were verified by typecheck, lint, unit tests and the
+  production build, not by a new signed-in E2E run.
 - SQL read back from Supabase: `shared_plans.tags`, `shared_plans.view_count`,
   `bump_post_view()`, `pantry_items` and `grocery_checks`, each with row-level
   security policies for select, insert, update and delete. The 1 December

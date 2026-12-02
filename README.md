@@ -50,6 +50,22 @@ keeps a section rail beside the same content.
   remove a reported line.
 - Realtime community chat with optimistic sends.
 - Pantry shelf with quantities, editable rows, grocery ticks and recipes of your own.
+- The pantry, plan and cookbook are one loop: **Save to my kitchen** stocks the plan's
+  ingredients on the pantry shelf (duplicate names skipped), files every distinct dish
+  in My recipes, and makes that plan's grocery list. Pantry has **Pour into the
+  planner** to start the form from the shelf and **Stock from saved plans** to backfill
+  plans saved before this wiring.
+- Grocery lines are editable: the pencil corrects a name, amount or price and the plan
+  total follows; add an extra item or remove a line; **Move picked to pantry** restocks
+  what you ticked. When the model gave no price, the line is priced from the local
+  market table.
+- Honest peso totals: `repairPlan` runs whenever saved plans are read, filling missing
+  line prices and rebuilding the summary so an old plan cannot silently claim a ₱0
+  basket. A plan whose list is empty says **nothing to buy** and shows the estimated
+  value of the pantry stock it used, so ₱0 is explained rather than hidden.
+- `/guide` is a five-minute walkthrough of that loop: pantry, plan, save, grocery
+  editing, restock, trip actuals, the ₱0 case and quick answers. Linked from home,
+  pantry, profile, settings and help.
 - Cookbook depth: edit a recipe after saving it, attach or replace a photo through the
   EXIF-stripping canvas pipeline, and send a recipe straight into the planner with
   "Plan this recipe" (its title and ingredients are handed to the home form).
@@ -98,9 +114,10 @@ keeps a section rail beside the same content.
   build assets in `postbuild`, so saved plans open after a reload with the
   network off; account screens stay network-only and sign-out clears the
   signed-in shells.
-- Route-level loading skeletons and retry boundaries on the community, kitchen,
-  pantry, recipes and profile screens, so one failing room does not replace the
-  whole app with the global error page.
+- Route-level loading skeletons on every page (feed, kitchen, pantry, recipes,
+  groceries, search, notifications, friends, post and recipe detail, cook profiles,
+  chat, assistant, moderation) plus retry boundaries on the main rooms, so one
+  failing screen does not replace the whole app with the global error page.
 - Live kitchen talk, the notification bell and the full inbox through Supabase
   Realtime; the sitemap uses `NEXT_PUBLIC_SITE_URL`, lists public board posts
   and respects the private routes in robots.txt.
@@ -303,7 +320,7 @@ The Playwright config reuses a running server on port 37999. Start one with
 ```
 src/app                 pages: home (planner), /saved (shelf), /community,
                         /community/chat, /assistant, /pantry, /groceries,
-                        /recipes, /search, /notifications, /profile,
+                        /recipes, /guide, /search, /notifications, /profile,
                         /settings, /login, /terms, /privacy
 src/app/api             plan, assistant, recipe import, push, health, client-error, csp-report
 src/components          app bar, phone tab bar, form, plan view, route states

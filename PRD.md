@@ -96,6 +96,16 @@ Scenarii covered by the feature list:
   counter.
 - Budget verdict labeled as an AI estimate.
 - "Cook's notes": leftovers, substitutions, prep-ahead tips.
+- **Saving is the handoff.** Save to my kitchen stocks the plan's request
+  ingredients on the pantry shelf (duplicates skipped), files every distinct
+  dish in My recipes with its prep time, ingredients and method, and makes the
+  plan's shopping list the one /groceries reads. Plans saved before this wiring
+  can be caught up from the pantry's "Stock from saved plans".
+- Every shopping line carries a peso estimate: the model's number when it gave
+  one, otherwise the local market table. Saved plans are repaired on read so a
+  missing line price cannot become a silent ₱0 total; a genuinely empty list is
+  labelled "nothing to buy" and shows the estimated value of the pantry stock
+  the plan cooks.
 
 ### 4.4 Shelf (saved plans)
 
@@ -103,8 +113,8 @@ Scenarii covered by the feature list:
   best-effort mirror.
 - Two-way sync when online (push locally-only rows, pull cloud rows, basic
   shape checks before trusting remote data).
-- Delete works locally and remotely. Empty/loading/error states are real copy,
-  not skeletons.
+- Delete works locally and remotely. Route-level loading skeletons cover page
+  loads; empty and error states use real copy, not placeholder scaffolding.
 
 ### 4.5 PWA suite
 

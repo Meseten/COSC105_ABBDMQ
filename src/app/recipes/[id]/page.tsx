@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import Masthead from "@/components/Masthead";
+import { Bar } from "@/components/PageSkeletons";
 import Footer from "@/components/Footer";
 import BackButton from "@/components/BackButton";
 import { PanMascot } from "@/components/ChefDock";
@@ -316,10 +317,34 @@ export default function RecipeDetailPage() {
     return (
       <>
         <Masthead />
-        <main id="pp-main" className="mx-auto max-w-3xl px-5 sm:px-8">
-          <p className="py-8 text-sm text-mute">
-            <span className="simmer">Finding the page...</span>
-          </p>
+        <main id="pp-main" aria-busy="true" className="mx-auto max-w-3xl px-5 sm:px-8">
+          <div className="py-6">
+            <Bar className="h-9 w-2/3 max-w-sm" />
+            <Bar className="mt-2 h-3 w-48 max-w-full" />
+            <div className="mt-4 flex gap-2">
+              <Bar className="h-9 w-24 rounded-full" />
+              <Bar className="h-9 w-24 rounded-full" />
+              <Bar className="h-9 w-20 rounded-full" />
+            </div>
+            <Bar className="mt-5 aspect-[16/9] w-full rounded-sm" />
+            <div className="mt-6 grid gap-6 sm:grid-cols-[1fr_1.4fr]">
+              <div>
+                <Bar className="h-5 w-28" />
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <Bar key={i} className="mt-2 h-3 w-full" />
+                ))}
+              </div>
+              <div>
+                <Bar className="h-5 w-20" />
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="mt-3 space-y-1.5">
+                    <Bar className="h-3 w-4/5" />
+                    <Bar className="h-3 w-3/5" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </main>
         <Footer />
       </>

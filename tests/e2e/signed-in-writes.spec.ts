@@ -32,6 +32,25 @@ test("writes reach the database: pantry, grocery tick, post edit", async ({ brow
   await page.getByRole("button", { name: "Copy to my kitchen" }).click();
   await expect(page.getByText("Copied to your kitchen.")).toBeVisible({ timeout: 15_000 });
 
+  // The profile tiles read those same rows back, not dashes or a failed read.
+  await page.goto("/profile");
+  const pantryTile = page.getByRole("link", { name: /pantry items/ });
+  await expect(pantryTile).toBeVisible({ timeout: 20_000 });
+  await expect
+    .poll(async () => Number((await pantryTile.innerText()).match(/\d+/)?.[0] ?? 0), {
+      timeout: 20_000,
+      message: "pantry count never became a real number",
+    })
+    .toBeGreaterThan(0);
+  const recipeTile = page.getByRole("link", { name: /^\d+\s+recipes?$/ });
+  await expect
+    .poll(async () => Number((await recipeTile.innerText()).match(/\d+/)?.[0] ?? 0), {
+      timeout: 20_000,
+      message: "recipe count never became a real number",
+    })
+    .toBeGreaterThan(0);
+  await expect(page.getByText(/Some kitchen counts did not load/)).toHaveCount(0);
+
   // Grocery: tick the first line, then reload to prove the row was saved.
   await page.goto("/groceries");
   const firstLine = page.locator("ul.index-card button[aria-pressed]").first();

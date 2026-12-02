@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Share2 } from "lucide-react";
 import Masthead from "@/components/Masthead";
+import { Bar, Circle } from "@/components/PageSkeletons";
 import Footer from "@/components/Footer";
 import PlanView from "@/components/PlanView";
 import { getSignedInUserId, savePlan } from "@/lib/plans";
@@ -117,9 +118,30 @@ export default function SharedPlanPage() {
       <Masthead />
       <main id="pp-main" className="mx-auto max-w-3xl px-5 sm:px-8">
         {plan === null ? (
-          <p className="py-10 text-sm text-mute">
-            <span className="simmer">Unfolding the recipe...</span>
-          </p>
+          <div aria-busy="true" className="py-8">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <Bar className="h-9 w-2/3 max-w-sm" />
+              <Bar className="h-10 w-24 rounded-full" />
+            </div>
+            <div className="mt-3 flex items-center gap-2">
+              <Circle size={28} />
+              <Bar className="h-3 w-56 max-w-full" />
+            </div>
+            <Bar className="mt-4 aspect-[15/8] w-full rounded-sm" />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Bar className="h-10 w-24 rounded-sm" />
+              <Bar className="h-10 w-28 rounded-sm" />
+            </div>
+            <div className="mt-6 border-t border-line pt-4">
+              <Bar className="h-5 w-28" />
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="mt-3 rounded-sm border border-line p-3">
+                  <Bar className="h-4 w-1/3" />
+                  <Bar className="mt-2 h-3 w-4/5" />
+                </div>
+              ))}
+            </div>
+          </div>
         ) : (
           <section className="py-8">
             <div className="flex flex-wrap items-baseline justify-between gap-3">

@@ -6,6 +6,7 @@ import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import { PanMascot } from "@/components/ChefDock";
 import { QUICK_ASKS, useChefChat } from "@/lib/chef-chat";
+import { ChatBubblesSkeleton } from "@/components/PageSkeletons";
 
 export default function AssistantPage() {
   const { turns, busy, ask, clear, bottomRef } = useChefChat();
@@ -76,9 +77,7 @@ export default function AssistantPage() {
         </section>
 
         {turns === null ? (
-          <p className="py-8 text-sm text-mute">
-            <span className="simmer">Warming the pan...</span>
-          </p>
+          <ChatBubblesSkeleton rows={3} />
         ) : (
           <div
             role="log"

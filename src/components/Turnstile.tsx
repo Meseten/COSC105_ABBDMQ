@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type TurnstileApi = {
   render: (
@@ -8,6 +8,7 @@ type TurnstileApi = {
     options: {
       sitekey: string;
       theme?: "auto" | "light" | "dark";
+      size?: "normal" | "flexible" | "compact";
       callback: (token: string) => void;
       "expired-callback"?: () => void;
       "error-callback"?: () => void;
@@ -53,6 +54,7 @@ export default function Turnstile({
 }) {
   const mount = useRef<HTMLDivElement | null>(null);
   const callbackRef = useRef(onToken);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     callbackRef.current = onToken;
@@ -67,6 +69,8 @@ export default function Turnstile({
         widgetId = window.turnstile.render(mount.current, {
           sitekey: siteKey,
           theme: "auto",
+          // Flexible keeps the 300px widget from spilling on a 320px phone.
+          size: "flexible",
           callback: (token) => {
             if (alive) callbackRef.current(token);
           },
@@ -74,18 +78,34 @@ export default function Turnstile({
             if (alive) callbackRef.current("");
           },
           "error-callback": () => {
-            if (alive) callbackRef.current("");
+            if (!alive) return;
+            setFailed(true);
+            callbackRef.current("");
           },
         });
       })
       .catch(() => {
-        if (alive) onToken("");
+        if (!alive) return;
+        setFailed(true);
+        onToken("");
       });
     return () => {
       alive = false;
       if (widgetId && window.turnstile) window.turnstile.remove(widgetId);
     };
   }, [siteKey, onToken]);
+
+  if (failed) {
+    return (
+      <p
+        role="status"
+        className="rounded-sm border border-line bg-paper-deep px-3 py-2 text-xs text-mute"
+      >
+        The human check could not load here. Turn off content blockers and reload, or open
+        coci on its published address.
+      </p>
+    );
+  }
 
   return <div ref={mount} className="min-h-[65px]" aria-label="Human check" />;
 }

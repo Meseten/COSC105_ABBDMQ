@@ -71,7 +71,7 @@ export default function NotificationBell() {
         )}
       </summary>
       <div
-        className="animate-pop absolute right-0 z-50 mt-2 w-80 rounded border border-line bg-card p-2 shadow-lg"
+        className="animate-pop fixed inset-x-3 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 rounded border border-line bg-card p-2 shadow-lg sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-80"
         role="menu"
       >
         <div className="flex items-center justify-between px-1 pb-1">

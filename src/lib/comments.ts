@@ -2,6 +2,7 @@
 
 import { db } from "./db";
 import { loadBlockedIds } from "./blocks";
+import { removePhoto } from "./photos";
 
 export type CommentRow = {
   id: string;
@@ -172,10 +173,18 @@ export async function updateComment(id: string, body: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-/** Remove one comment. The cook who wrote it, the board owner, or a moderator. */
+/** Remove one comment and the photo it carried. The cook who wrote it, the
+ * board owner, or a moderator can do this. */
 export async function deleteComment(id: string): Promise<void> {
   const sb = db();
   if (!sb) throw new Error("Storage not configured.");
+  const { data } = await sb
+    .from("post_comments")
+    .select("photo_url")
+    .eq("id", id)
+    .maybeSingle();
+  const photo = data?.photo_url ? String(data.photo_url) : null;
   const { error } = await sb.from("post_comments").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  if (photo) await removePhoto(photo);
 }

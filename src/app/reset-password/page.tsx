@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PasswordInput from "@/components/PasswordInput";
+import { PASSWORD_HINT, friendlyPasswordError, passwordProblem } from "@/lib/password";
 import { db } from "@/lib/db";
 import { clearLocalKitchen } from "@/lib/migrate-guest";
 
@@ -63,7 +64,8 @@ export default function ResetPasswordPage() {
   const save = async () => {
     const sb = db();
     if (!sb) return toast.error("Storage is not configured for this build.");
-    if (password.length < 8) return toast.error("Use at least 8 characters.");
+    const problem = passwordProblem(password);
+    if (problem) return toast.error(problem);
     if (password !== confirm) return toast.error("The two passwords do not match.");
     setBusy(true);
     try {
@@ -74,7 +76,11 @@ export default function ResetPasswordPage() {
       toast.success("Password set. Sign in with the new one.");
       router.push("/login");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not set the password.");
+      const friendly =
+        err instanceof Error ? friendlyPasswordError(err.message) : null;
+      toast.error(
+        friendly ?? (err instanceof Error ? err.message : "Could not set the password."),
+      );
     } finally {
       setBusy(false);
     }
@@ -101,23 +107,26 @@ export default function ResetPasswordPage() {
               void save();
             }}
           >
-            <label className="flex flex-col gap-1 text-sm font-bold">
-              New password
+            <div className="flex flex-col gap-1 text-sm font-bold">
+              <label htmlFor="reset-password-new">New password</label>
               <PasswordInput
+                id="reset-password-new"
                 required
                 minLength={8}
                 value={password}
                 onChange={setPassword}
                 placeholder="At least 8 characters"
                 autoComplete="new-password"
+                describedBy="reset-password-hint"
               />
-              <span className="text-xs font-normal text-mute">
-                Use 8 or more characters. A long passphrase is stronger than a short scramble.
+              <span id="reset-password-hint" className="text-xs font-normal text-mute">
+                {PASSWORD_HINT}
               </span>
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-bold">
-              Type it again
+            </div>
+            <div className="flex flex-col gap-1 text-sm font-bold">
+              <label htmlFor="reset-password-confirm">Type it again</label>
               <PasswordInput
+                id="reset-password-confirm"
                 required
                 minLength={8}
                 value={confirm}
@@ -125,7 +134,7 @@ export default function ResetPasswordPage() {
                 placeholder="Same characters"
                 autoComplete="new-password"
               />
-            </label>
+            </div>
             <button
               type="submit"
               disabled={busy}

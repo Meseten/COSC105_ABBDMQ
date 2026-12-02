@@ -13,6 +13,7 @@ import { setAvatar, clearAvatar } from "@/lib/avatar";
 import Avatar from "@/components/Avatar";
 import { BookOpen, Lock } from "lucide-react";
 import PasswordInput from "@/components/PasswordInput";
+import { PASSWORD_HINT, friendlyPasswordError, passwordProblem } from "@/lib/password";
 import Link from "next/link";
 import {
   disablePush,
@@ -302,8 +303,9 @@ export default function SettingsPage() {
   };
 
   const changePassword = async () => {
-    if (newPassword.length < 8) {
-      toast.error("Use at least 8 characters.");
+    const problem = passwordProblem(newPassword);
+    if (problem) {
+      toast.error(problem);
       return;
     }
     setSavingPassword(true);
@@ -323,7 +325,11 @@ export default function SettingsPage() {
         toast.success("Password changed. Other devices signed out; this one stays in.");
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not change password.");
+      const friendly =
+        err instanceof Error ? friendlyPasswordError(err.message) : null;
+      toast.error(
+        friendly ?? (err instanceof Error ? err.message : "Could not change password."),
+      );
     } finally {
       setSavingPassword(false);
     }
@@ -807,9 +813,7 @@ export default function SettingsPage() {
               Change
             </button>
           </div>
-          <p className="mt-1.5 text-xs text-mute">
-            At least 8 characters. A long passphrase is stronger than a short scramble.
-          </p>
+          <p className="mt-1.5 text-xs text-mute">{PASSWORD_HINT}</p>
         </section>
 
         <section className="border-t border-line py-5">

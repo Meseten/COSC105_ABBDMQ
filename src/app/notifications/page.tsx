@@ -5,6 +5,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { Bell, Bookmark, Heart, MessageCircle, UserRoundPlus } from "lucide-react";
 import Masthead from "@/components/Masthead";
+import { ListRowsSkeleton } from "@/components/PageSkeletons";
 import Footer from "@/components/Footer";
 import { useSession } from "@/lib/auth";
 import {
@@ -190,9 +191,9 @@ export default function NotificationsPage() {
         </div>
 
         {rows === null || session === undefined ? (
-          <p className="py-6 text-sm text-mute">
-            <span className="simmer">Listening for pings...</span>
-          </p>
+          <div className="py-2">
+            <ListRowsSkeleton rows={5} />
+          </div>
         ) : shown.length === 0 && !hasMore ? (
           <div className="index-card p-6">
             <p className="font-display text-xl font-semibold">

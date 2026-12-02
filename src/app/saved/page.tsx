@@ -25,7 +25,7 @@ import {
   removeFromCollection,
   type BoardCollection,
 } from "@/lib/collections";
-import { photoProblem, uploadPhoto } from "@/lib/photos";
+import { photoProblem, removePhoto, uploadPhoto } from "@/lib/photos";
 import { BOARD_TAGS, TAG_LIMIT } from "@/lib/tags";
 import type { PublicPlan } from "@/lib/community";
 import { pesos, type SavedPlan } from "@/lib/types";
@@ -443,13 +443,30 @@ export default function SavedPage() {
     setSharePreview(null);
   };
 
+  // Leaving the dialog (backdrop, Cancel or a finished post) takes the local
+  // preview with it so the blob URL is not left behind.
+  const closeShare = () => {
+    setSharing(null);
+    setShareTitle("");
+    setShareTags([]);
+    resetSharePhoto();
+  };
+
+  useEffect(() => {
+    return () => {
+      if (sharePreview) URL.revokeObjectURL(sharePreview);
+    };
+  }, [sharePreview]);
+
   const doShare = async (saved: SavedPlan) => {
+    let uploaded: string | undefined;
     try {
       let photoUrl: string | undefined;
       if (sharePhoto) {
         const uid = await getSignedInUserId();
         if (!uid) throw new Error("Sign in first to attach a photo.");
         photoUrl = await uploadPhoto(uid, sharePhoto);
+        uploaded = photoUrl;
       }
       const id = await sharePlan(
         saved.plan,
@@ -458,10 +475,7 @@ export default function SavedPage() {
         photoUrl,
         shareTags,
       );
-      setSharing(null);
-      setShareTitle("");
-      setShareTags([]);
-      resetSharePhoto();
+      closeShare();
       toast.success(
         shareVisibility === "buddies"
           ? "Posted for your comares only."
@@ -469,6 +483,8 @@ export default function SavedPage() {
       );
       window.open(`/community/${id}`, "_blank");
     } catch (err) {
+      // The plan never reached the board, so the uploaded photo has no owner.
+      if (uploaded) await removePhoto(uploaded);
       toast.error(err instanceof Error ? err.message : "Could not share the plan.");
     }
   };
@@ -781,7 +797,7 @@ export default function SavedPage() {
           aria-label="Share plan"
           className="fixed inset-0 z-50 grid place-items-center bg-ink/40 px-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSharing(null);
+            if (e.target === e.currentTarget) closeShare();
           }}
         >
           <div className="animate-pop w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-xl">
@@ -912,11 +928,7 @@ export default function SavedPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setSharing(null);
-                  setShareTags([]);
-                  resetSharePhoto();
-                }}
+                onClick={closeShare}
                 className="min-h-11 rounded-full bg-paper-deep px-4 py-2 text-sm font-bold active:opacity-70"
               >
                 Cancel

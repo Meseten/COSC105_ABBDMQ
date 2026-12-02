@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Masthead from "@/components/Masthead";
 import BackButton from "@/components/BackButton";
+import { ListRowsSkeleton } from "@/components/PageSkeletons";
 import Footer from "@/components/Footer";
 import toast from "react-hot-toast";
 import { ShieldOff } from "lucide-react";
@@ -142,7 +143,9 @@ export default function ModerationPage() {
         </p>
 
         {rows === null ? (
-          <p className="mt-6 text-sm text-mute">Opening the desk...</p>
+          <div className="mt-4">
+            <ListRowsSkeleton rows={3} />
+          </div>
         ) : rows.length === 0 ? (
           <section className="index-card mt-6 p-5 text-center">
             <ShieldOff className="mx-auto size-7 text-mute" aria-hidden="true" />

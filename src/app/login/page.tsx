@@ -10,6 +10,7 @@ import Masthead from "@/components/Masthead";
 import Footer from "@/components/Footer";
 import PasswordInput from "@/components/PasswordInput";
 import Turnstile from "@/components/Turnstile";
+import { PASSWORD_HINT, friendlyPasswordError, passwordProblem } from "@/lib/password";
 
 type Mode = "signin" | "signup";
 
@@ -54,9 +55,12 @@ export default function LoginPage() {
       return;
     }
     if (!humanCheckReady()) return;
-    if (mode === "signup" && password.length < 8) {
-      toast.error("Use at least 8 characters for a new password.");
-      return;
+    if (mode === "signup") {
+      const problem = passwordProblem(password);
+      if (problem) {
+        toast.error(problem);
+        return;
+      }
     }
     setBusy(true);
     try {
@@ -117,7 +121,11 @@ export default function LoginPage() {
       go();
     } catch (err) {
       resetCaptcha();
-      toast.error(err instanceof Error ? err.message : "Could not sign in.");
+      const friendly =
+        err instanceof Error ? friendlyPasswordError(err.message) : null;
+      toast.error(
+        friendly ?? (err instanceof Error ? err.message : "Could not sign in."),
+      );
     } finally {
       setBusy(false);
     }
@@ -259,22 +267,24 @@ export default function LoginPage() {
               autoComplete="email"
             />
           </label>
-          <label className="flex flex-col gap-1 text-sm font-bold">
-            Password
+          <div className="flex flex-col gap-1 text-sm font-bold">
+            <label htmlFor="login-password">Password</label>
             <PasswordInput
+              id="login-password"
               required
               minLength={mode === "signup" ? 8 : undefined}
               value={password}
               onChange={setPassword}
               placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
+              describedBy={mode === "signup" ? "login-password-hint" : undefined}
             />
             {mode === "signup" && (
-              <span className="text-xs font-normal text-mute">
-                Use 8 or more characters. A passphrase you can remember beats a short scramble.
+              <span id="login-password-hint" className="text-xs font-normal text-mute">
+                {PASSWORD_HINT}
               </span>
             )}
-          </label>
+          </div>
           {CAPTCHA_SITE_KEY && (
             <div>
               <p className="mb-1 text-sm font-bold">Human check</p>

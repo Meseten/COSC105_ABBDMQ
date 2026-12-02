@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /** The box that works without a provider: create, sign out, sign back in. */
 const STAMP = Date.now().toString(36);
 const EMAIL = `e2e-pass-${STAMP}@e2e.coci.test`;
-const PASSWORD = "plums-in-the-basket";
+const PASSWORD = "Plums-in-the-basket1!";
 
 function tokenPresent(page: Page): Promise<boolean> {
   return page.evaluate(() =>

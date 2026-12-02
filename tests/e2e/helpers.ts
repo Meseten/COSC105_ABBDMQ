@@ -7,7 +7,7 @@ export async function createCook(browser: Browser, name: string): Promise<Page> 
   await page.getByRole("tab", { name: "Create account" }).click();
   await page.getByLabel("Display name").fill(name);
   await page.getByLabel("Email").fill(`${name}@e2e.coci.test`);
-  await page.getByLabel("Password", { exact: true }).fill("plums-in-the-basket");
+  await page.getByLabel("Password", { exact: true }).fill("Plums-in-the-basket1!");
   await page.locator('form button[type="submit"]').click();
   await expect
     .poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith("auth-token"))), {

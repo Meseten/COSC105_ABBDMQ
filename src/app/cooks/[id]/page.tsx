@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import Masthead from "@/components/Masthead";
+import { Bar, CardGridSkeleton } from "@/components/PageSkeletons";
 import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
 import { CociMascot } from "@/components/CociMascot";
@@ -217,9 +218,29 @@ export default function CookPage() {
       <Masthead />
       <main id="pp-main" className="mx-auto max-w-2xl px-5 sm:px-8">
         {cook === null ? (
-          <p className="py-12 text-sm text-mute">
-            <span className="simmer">Walking to that kitchen...</span>
-          </p>
+          <div aria-busy="true">
+            <div className="pt-6">
+              <Bar className="h-4 w-32" />
+            </div>
+            <section className="mt-4 rounded-xl border border-line bg-card p-5 sm:p-7">
+              <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+                <Bar className="size-[74px] shrink-0 rounded-full" />
+                <div className="w-full flex-1 space-y-2">
+                  <Bar className="h-6 w-40 max-w-full" />
+                  <Bar className="h-3 w-56 max-w-full" />
+                  <div className="flex gap-4 pt-1">
+                    <Bar className="h-8 w-16" />
+                    <Bar className="h-8 w-16" />
+                    <Bar className="h-8 w-16" />
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section className="mt-6">
+              <Bar className="h-5 w-40" />
+              <CardGridSkeleton count={6} />
+            </section>
+          </div>
         ) : (
           <>
             <div className="pt-6">
@@ -336,9 +357,7 @@ export default function CookPage() {
                   {plans?.length ? "Boards on the table" : "Nothing shared yet"}
                 </h2>
                 {plans === null ? (
-                  <p className="py-6 text-sm text-mute">
-                    <span className="simmer">Setting the table...</span>
-                  </p>
+                  <CardGridSkeleton count={6} />
                 ) : plans.length === 0 ? (
                   <p className="mt-2 text-sm text-mute">
                     When they post to the board, their plans pile up here.

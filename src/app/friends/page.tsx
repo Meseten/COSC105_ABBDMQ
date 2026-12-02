@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import Masthead from "@/components/Masthead";
+import { ListRowsSkeleton } from "@/components/PageSkeletons";
 import BackButton from "@/components/BackButton";
 import Footer from "@/components/Footer";
 import Avatar from "@/components/Avatar";
@@ -227,9 +228,9 @@ export default function FriendsPage() {
 
         {tab === "requests" ? (
           requests === null ? (
-            <p className="mt-2 border-t border-line px-5 py-8 text-sm text-mute sm:px-7">
-              <span className="simmer">Opening the requests...</span>
-            </p>
+            <div className="border-t border-line px-5 pt-2 sm:px-7">
+              <ListRowsSkeleton rows={3} circle />
+            </div>
           ) : requests.length === 0 ? (
             <section className="mt-2 border-t border-line px-5 py-8 sm:px-7">
               <p className="text-base font-bold">No one is knocking</p>
@@ -272,9 +273,9 @@ export default function FriendsPage() {
             </ul>
           )
         ) : rows === null ? (
-          <p className="mt-2 border-t border-line px-5 py-8 text-sm text-mute sm:px-7">
-            <span className="simmer">Knocking on kitchens...</span>
-          </p>
+          <div className="border-t border-line px-5 pt-2 sm:px-7">
+            <ListRowsSkeleton rows={5} circle />
+          </div>
         ) : rows.length === 0 ? (
           <section className="mt-2 border-t border-line px-5 py-8 sm:px-7">
             <p className="text-base font-bold">

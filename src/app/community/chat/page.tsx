@@ -14,6 +14,7 @@ import { useProfile, useSession } from "@/lib/auth";
 import { haptic } from "@/lib/haptics";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 import ReportButton from "@/components/ReportButton";
+import { ChatBubblesSkeleton } from "@/components/PageSkeletons";
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -36,6 +37,7 @@ export default function ChatRoomPage() {
   const [draft, setDraft] = useState("");
   const [chatCursor, setChatCursor] = useState<string | null>(null);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [sending, setSending] = useState(false);
   const [blocked, setBlocked] = useState<Set<string>>(new Set());
   const topRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -131,7 +133,7 @@ export default function ChatRoomPage() {
       toast.error("Sign in to join the kitchen talk.");
       return;
     }
-    if (!draft.trim()) return;
+    if (!draft.trim() || sending) return;
     // The first paint can beat the session lookup; resolve the id here so an
     // early send is posted instead of quietly dropped.
     const who = userId ?? (await getSignedInUserId());
@@ -139,20 +141,25 @@ export default function ChatRoomPage() {
     if (!userId) setUserId(who);
     const content = draft.trim().slice(0, 300);
     setDraft("");
-    const posted = await sendChatMessage(content, who);
-    if (posted) {
-      setNearBottom(true);
-      setNewPill(false);
-      // The realtime INSERT can arrive before this response, so add only when
-      // the row is not already on screen.
-      setMessages((prev) => {
-        const list = prev ?? [];
-        if (list.some((m) => String(m.id) === String(posted.id))) return list;
-        return [...list, posted].slice(-80);
-      });
-    } else {
-      toast.error("Message did not send. Try again.");
-      setDraft(content);
+    setSending(true);
+    try {
+      const posted = await sendChatMessage(content, who);
+      if (posted) {
+        setNearBottom(true);
+        setNewPill(false);
+        // The realtime INSERT can arrive before this response, so add only when
+        // the row is not already on screen.
+        setMessages((prev) => {
+          const list = prev ?? [];
+          if (list.some((m) => String(m.id) === String(posted.id))) return list;
+          return [...list, posted].slice(-80);
+        });
+      } else {
+        toast.error("Message did not send. Try again.");
+        setDraft(content);
+      }
+    } finally {
+      setSending(false);
     }
   };
 
@@ -263,9 +270,7 @@ export default function ChatRoomPage() {
               </div>
             )}
             {messages === null ? (
-              <p className="text-sm text-mute">
-                <span className="simmer">Listening for footsteps...</span>
-              </p>
+              <ChatBubblesSkeleton rows={5} />
             ) : messages.length === 0 ? (
               <p className="text-sm text-mute">
                 Quiet room. Say what you are cooking tonight.
@@ -347,9 +352,10 @@ export default function ChatRoomPage() {
             />
             <button
               type="submit"
-              className="min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70"
+              disabled={sending || !draft.trim()}
+              className="min-h-11 rounded-full bg-herb px-5 text-sm font-bold text-paper transition-opacity hover:opacity-90 active:opacity-70 disabled:opacity-60"
             >
-              Send
+              {sending ? "Sending..." : "Send"}
             </button>
           </form>
         </div>

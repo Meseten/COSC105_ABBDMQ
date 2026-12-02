@@ -15,6 +15,7 @@ export default function PasswordInput({
   placeholder,
   minLength,
   required,
+  describedBy,
   className,
 }: {
   id?: string;
@@ -24,6 +25,8 @@ export default function PasswordInput({
   placeholder?: string;
   minLength?: number;
   required?: boolean;
+  /** id of a hint outside the label, so the label keeps its short name. */
+  describedBy?: string;
   className?: string;
 }) {
   const [show, setShow] = useState(false);
@@ -38,6 +41,7 @@ export default function PasswordInput({
         placeholder={placeholder}
         minLength={minLength}
         required={required}
+        aria-describedby={describedBy}
         className={className ?? "h-11 w-full px-3 pr-10 text-base font-normal"}
       />
       <button

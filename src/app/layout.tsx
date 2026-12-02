@@ -131,6 +131,7 @@ export default async function RootLayout({
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
   const saveData = (requestHeaders.get("save-data") ?? "").toLowerCase() === "on";
+  const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "") || null;
 
   return (
     <html lang="en" suppressHydrationWarning data-save-data={saveData ? "1" : undefined}>
@@ -139,6 +140,14 @@ export default async function RootLayout({
             Lighthouse (and some browsers) never see as a manifest link. Keep
             this one in the real head; metadata repeats it harmlessly. */}
         <link rel="manifest" href="/manifest.webmanifest" />
+        {/* Boards and auth talk to Supabase directly; warm that connection
+            while the HTML is still parsing. */}
+        {supabaseOrigin && (
+          <>
+            <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
+            <link rel="dns-prefetch" href={supabaseOrigin} />
+          </>
+        )}
         {/* React does not hydrate the nonce attribute, so the server value can
             never match. The script has already run by then. */}
         <script

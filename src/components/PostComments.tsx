@@ -15,11 +15,12 @@ import {
   type CommentRow,
 } from "@/lib/comments";
 import { useSession } from "@/lib/auth";
-import { photoProblem, uploadPhoto } from "@/lib/photos";
+import { photoProblem, removePhoto, uploadPhoto } from "@/lib/photos";
 import ReportButton from "./ReportButton";
 import { haptic } from "@/lib/haptics";
 import { showUndo } from "@/lib/undo";
 import Avatar from "./Avatar";
+import { ListRowsSkeleton } from "./PageSkeletons";
 
 function ChikaCard({
   c,
@@ -225,10 +226,14 @@ export default function PostComments({ postId }: { postId: string }) {
   }, [session]);
 
   const refresh = useCallback(async () => {
-    const page = await loadComments(postId, null, 20, userId);
+    // One round trip for both lists instead of waiting for comments first.
+    const [page, likes] = await Promise.all([
+      loadComments(postId, null, 20, userId),
+      userId ? loadCommentLikes(postId, userId) : Promise.resolve(new Set<string>()),
+    ]);
     setRows(page.rows);
     setNextCursor(page.nextCursor);
-    if (userId) setLikedComments(await loadCommentLikes(postId, userId));
+    if (userId) setLikedComments(likes);
   }, [postId, userId]);
 
   const loadEarlier = async () => {
@@ -298,10 +303,12 @@ export default function PostComments({ postId }: { postId: string }) {
   const send = async () => {
     if (!signedIn || sending) return;
     setSending(true);
+    let uploaded: string | undefined;
     try {
       let photoUrl: string | undefined;
       if (photo) {
         photoUrl = await uploadPhoto(userId!, photo);
+        uploaded = photoUrl;
       }
       await addComment(postId, userId!, draft, replyingTo?.id ?? null, photoUrl);
       setDraft("");
@@ -312,6 +319,8 @@ export default function PostComments({ postId }: { postId: string }) {
       void refresh();
       toast.success("Said it.");
     } catch (err) {
+      // The comment never landed: take its uploaded photo back out too.
+      if (uploaded) await removePhoto(uploaded);
       toast.error(err instanceof Error ? err.message : "Could not post that.");
     } finally {
       setSending(false);
@@ -386,7 +395,9 @@ export default function PostComments({ postId }: { postId: string }) {
       )}
 
       {rows === null && (
-        <p className="mt-3 text-sm text-mute">Gathering the chika...</p>
+        <div className="mt-3">
+          <ListRowsSkeleton rows={3} />
+        </div>
       )}
 
       {rows !== null && rows.length === 0 && (

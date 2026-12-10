@@ -12,6 +12,18 @@ bar with a top indicator, bottom sheets for the assistant, press states instead
 of hover-only affordances, and an installable manifest with shortcuts. Desktop
 keeps a section rail beside the same content.
 
+## Screenshots
+
+The planner, filled with a real pantry. Four servings, five days, a 1000 peso budget:
+
+![The coci planner with rice, eggs, garlic, tomato, chicken, kangkong and cooking oil, set to 4 servings, 5 days and a 1000 peso budget](docs/planner.png)
+
+The gate that runs before any model call. A mashed ingredient is refused on the spot:
+
+![The same form after submitting a mashed ingredient, showing the message "That doesn't look like a pantry ingredient. Try a food name, like rice, eggs or garlic."](docs/refusal.png)
+
+Both captures come from the live app at [cocicoci.vercel.app](https://cocicoci.vercel.app).
+
 **What is inside**
 
 - Plan drafting (breakfast / lunch / dinner per day), with every meal carrying

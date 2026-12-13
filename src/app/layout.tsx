@@ -10,6 +10,7 @@ import MobileTabBar from "@/components/MobileTabBar";
 import InstallPrompt from "@/components/InstallPrompt";
 import ServiceWorker from "@/components/ServiceWorker";
 import OfflineBanner from "@/components/OfflineBanner";
+import ExpiryNudge from "@/components/ExpiryNudge";
 
 const fraunces = Fraunces({
   variable: "--font-fraunces",
@@ -163,6 +164,7 @@ export default async function RootLayout({
         {children}
         <MobileTabBar />
         <OfflineBanner />
+        <ExpiryNudge />
         <InstallPrompt />
         <ChefDock />
         <ServiceWorker />

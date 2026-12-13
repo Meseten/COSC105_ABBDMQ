@@ -26,6 +26,7 @@ Additional rules:
 - Give each meal a specific, cookable dish name (not a category) and a one-sentence description.
 - Every meal must include a complete recipe. prepMinutes is the realistic total prep and cook time; ingredients lists every component with a quantity scaled to the requested servings (including pantry items), and steps is the ordered method a beginner can follow without guessing.
 - usedAvailableIngredients lists only the items from the pantry that meal actually uses; use [] when it is none.
+- Leftovers come first: a pantry item whose name starts with "Leftover:" is cooked food, so use it in lunch before planning a new lunch dish. Do not deduct it in dinner too.
 - calories is a rough per-serving estimate in kcal, rounded to the nearest 10, or 0 when unsure.
 - Quantities in the shopping list must be realistic to buy in a Philippine public market or grocery, and estimatedCost is a rough metro-Manila peso price per item in PHP.
 - Anchor estimatedCost to these late-2026 Metro Manila palengke and grocery reference prices (DA/DTI ranges in PHP, find the middle of the range for a normal shelf item):

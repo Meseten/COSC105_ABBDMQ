@@ -134,6 +134,11 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
   the checked DNS address, closing the rebinding window. A live read of an
   Allrecipes page returned 12,000 characters of text, while a loopback URL and a
   link-local cloud metadata URL were both refused before any request.
+- Follow-up depth: the grocery recap has a device-stored weekly budget, trips can
+  name a saved plan, leftovers are preferred for lunch in the planner prompt, an
+  in-app nudge warns about food due within three days, and URL import has guard
+  tests for private addresses, content type and size. The expiry nudge and the
+  planner rule were not checked against a live account or live AI output.
 - Browser evidence on 2 December: the full Playwright run passed 31/44 against the
   production build. Two public failures were fixed (the guest sign-in link locator and
   a seeded board price); the remaining 11 are signed-in specs stopped by CAPTCHA at

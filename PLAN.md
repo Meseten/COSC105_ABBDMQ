@@ -1,4 +1,4 @@
-# coci: features 16-86
+# coci: features 16-92
 
 Each item is backed by real code and a check. Status marks what is verified.
 
@@ -72,6 +72,11 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 81 | Household mode: one shared pantry shelf | Settings Household card, `/pantry` | `20261202_households.sql`: households, membership, invite codes, create/join/leave functions, household-scoped pantry RLS; pantry reads and writes use the shared shelf | code complete; migration must be applied before use. Plans stay personal |
 | 82 | Group boards: seat cooks, notes and an invite bell | `/community/[id]`, bell | `plan_collaborators` with owner invites, member notes, note-update policy and a notification trigger | code complete; migrations must be applied. The plan body stays owner-edited |
 | 87 | Household owner tools | Settings Household card | `remove_household_member()` and `transfer_household_ownership()` | code complete; migration must be applied |
+| 88 | Weekly budget baseline | `/saved` Grocery trips | device-stored weekly budget with left or over this week | done |
+| 89 | Leftovers first in the planner | planner prompt | `Leftover:` pantry rows go to lunch before a new lunch dish | done, prompt only; live AI output not re-checked |
+| 90 | Expiry reminder | app shell | in-app nudge for food due in 3 days, hide for a day | done; push still needs the webhook setup |
+| 91 | Grocery trip tied to a saved plan | `/saved` Grocery trips | `grocery_trips.plan_id` set from a plan picker and shown in the list | done |
+| 92 | URL import guard tests | unit tests | private and metadata addresses, content type, declared size and text extraction | partial; redirect loop not mocked |
 | 83 | Meal swap on a saved plan | `/saved` PlanView | `swapMeals()` trades two day/slot meals and persists the edited plan to `meal_plans` | done |
 | 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | code complete; migration must be applied |
 | 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; live Allrecipes page read, loopback and link-local addresses blocked. The AI extraction call was not run live |
@@ -81,7 +86,7 @@ Each item is backed by real code and a check. Status marks what is verified.
 
 - `npx tsc --noEmit` passes clean.
 - `npx eslint .` passes with no errors and no warnings.
-- `npm run test:unit` passes 40/40 across 8 files, including `repairPlan`, the
+- `npm run test:unit` passes 43/43 across 8 files, including `repairPlan`, the
   photo gate, the hosted password policy and the avoid-list matcher.
 - `npm run build` passes, all 40 routes prerender or server-render with 94
   precached assets and 103 kB shared JS.

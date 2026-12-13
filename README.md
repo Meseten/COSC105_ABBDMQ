@@ -92,8 +92,13 @@ Both captures come from the live app at [cocicoci.vercel.app](https://cocicoci.v
   access, a socket pinned to the checked address, rechecked redirects, an 8 second
   budget and a 1.5 MB ceiling. Pasting the text still works when a page refuses to load.
 - Grocery trips show a weekly recap: Monday-to-Sunday spend, trip count, top stops
-  and the change from last week. The all-plan estimate is labelled as such, so it is
-  not presented as a weekly budget.
+  and the change from last week. A weekly budget field shows what is left or over.
+  The all-plan estimate is labelled as such, so it is not presented as a weekly
+  budget. A trip can be tied to a saved plan, and the list shows the plan title.
+- Leftovers come first: a pantry row whose name starts with `Leftover:` is offered
+  for lunch before the planner makes a new lunch dish.
+- Expiry nudge: when pantry food is due within three days, a small reminder appears
+  above the phone tab bar. It can be hidden for one day.
 - Remembered prices: a price you type on a grocery line is kept on this device for
   that item and quantity, so later estimates use your number before the market table.
 - Avoid-list warning: when a dish name, description or ingredient line mentions

@@ -12,7 +12,15 @@ interface Trip {
   label: string;
   amount: number;
   spent_on: string;
+  plan_id: string | null;
 }
+
+interface PlanOption {
+  id: string;
+  title: string;
+}
+
+const BUDGET_KEY = "pantrypal.grocery.budget.v1";
 
 function startOfMonth(): string {
   const d = new Date();
@@ -36,11 +44,37 @@ function sumBetween(trips: Trip[], from: string, to: string): number {
 }
 
 /** Actual grocery spend, kept beside the plan estimate instead of replacing it. */
-export default function GroceryTrips({ plannedTotal }: { plannedTotal: number }) {
+export default function GroceryTrips({
+  plannedTotal,
+  plans = [],
+}: {
+  plannedTotal: number;
+  plans?: PlanOption[];
+}) {
   const [trips, setTrips] = useState<Trip[] | null>(null);
   const [amount, setAmount] = useState("");
   const [label, setLabel] = useState("");
+  const [planId, setPlanId] = useState("");
+  const [budget, setBudget] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    try {
+      setBudget(window.localStorage.getItem(BUDGET_KEY) ?? "");
+    } catch {
+      // Storage blocked; the budget stays empty this visit.
+    }
+  }, []);
+
+  const saveBudget = (value: string) => {
+    setBudget(value);
+    try {
+      if (value.trim()) window.localStorage.setItem(BUDGET_KEY, value.trim());
+      else window.localStorage.removeItem(BUDGET_KEY);
+    } catch {
+      // Storage blocked; the weekly check still works this visit.
+    }
+  };
 
   const load = useCallback(async () => {
     const uid = await getSignedInUserId();
@@ -51,7 +85,7 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
     }
     const { data } = await sb
       .from("grocery_trips")
-      .select("id, label, amount, spent_on")
+      .select("id, label, amount, spent_on, plan_id")
       .eq("user_id", uid)
       .order("spent_on", { ascending: false })
       .limit(50);
@@ -61,6 +95,7 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
         label: String(t.label ?? ""),
         amount: Number(t.amount ?? 0),
         spent_on: String(t.spent_on ?? ""),
+        plan_id: t.plan_id ? String(t.plan_id) : null,
       })),
     );
   }, []);
@@ -88,10 +123,12 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
         label: label.trim().slice(0, 80),
         amount: Number(value.toFixed(2)),
         spent_on: new Date().toISOString().slice(0, 10),
+        plan_id: planId || null,
       });
       if (error) throw error;
       setAmount("");
       setLabel("");
+      setPlanId("");
       await load();
       toast.success("Trip recorded.");
     } catch (err) {
@@ -132,6 +169,10 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
           .slice(0, 2)
           .map((t) => t.label || "Grocery run")
           .join(", ");
+  const budgetValue = Number(budget.replace(/[^0-9.]/g, ""));
+  const hasBudget = Number.isFinite(budgetValue) && budgetValue > 0;
+  const budgetLeft = hasBudget ? budgetValue - weekTotal : 0;
+  const planName = new Map(plans.map((p) => [p.id, p.title]));
 
   return (
     <section className="mt-6 border-t border-line pt-4" aria-label="Grocery actuals">
@@ -154,6 +195,25 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
             ? "No trips recorded since Monday. Add one below."
             : `${weekTrips.length} ${weekTrips.length === 1 ? "trip" : "trips"} since Monday${topLabel ? ` · ${topLabel}` : ""}`}
         </p>
+        <label className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold">
+          Weekly budget
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={budget}
+            onChange={(e) => saveBudget(e.target.value)}
+            placeholder="e.g. 2000"
+            className="h-11 w-28 px-2 text-sm font-normal"
+          />
+          {hasBudget && (
+            <span className={budgetLeft < 0 ? "text-brake" : "text-herb"}>
+              {budgetLeft < 0
+                ? `${pesos(Math.abs(budgetLeft))} over`
+                : `${pesos(budgetLeft)} left`}
+            </span>
+          )}
+        </label>
         {lastWeekTotal > 0 ? (
           <p className="mt-1 text-xs font-bold text-ink-soft">
             {change === 0
@@ -192,6 +252,23 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
             className="h-11 w-full px-3 text-base font-normal"
           />
         </label>
+        {plans.length > 0 && (
+          <label className="min-w-0 flex-1 text-sm font-bold">
+            <span className="sr-only">Saved plan this trip belongs to</span>
+            <select
+              value={planId}
+              onChange={(e) => setPlanId(e.target.value)}
+              className="h-11 w-full px-2 text-sm font-normal"
+            >
+              <option value="">No plan</option>
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button
           type="button"
           onClick={() => void add()}
@@ -218,7 +295,12 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
                   <p className="truncate text-sm font-bold">
                     {trip.label || "Grocery run"}
                   </p>
-                  <p className="text-[11px] text-mute">{trip.spent_on}</p>
+                  <p className="text-[11px] text-mute">
+                    {trip.spent_on}
+                    {trip.plan_id && planName.get(trip.plan_id)
+                      ? ` · ${planName.get(trip.plan_id)}`
+                      : ""}
+                  </p>
                 </div>
                 <span className="shrink-0 text-sm font-bold">{pesos(trip.amount)}</span>
                 <button

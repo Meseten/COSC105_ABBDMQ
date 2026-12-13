@@ -100,15 +100,15 @@ not started.
 |---|---|---|
 | Group board co-editing | Seated cooks can read and note, but only the owner edits the plan body | Add editor writes to `shared_plans` with an audit trail, or let editors edit meal slots |
 | Household plans and ticks | Only the pantry is shared | Add `household_id` to plans and grocery checks with member-scoped policies and clear "shared" labels |
-| Weekly budget baseline | The recap compares actual spend with the all-plan estimate | Add a weekly budget field, or divide the plan estimate by its days, then compare like with like |
-| Leftover-to-plan loop | Leftovers sit on the pantry shelf without a meal suggestion | Let the planner treat `is_leftover` rows as a lunch slot first |
-| Expiry reminders | A use-by date only warns when the pantry page is open | Send a bell or push when an item is 2 days from its date |
+| Weekly budget baseline | The recap compares actual spend with the all-plan estimate | A weekly budget field is stored on the device and shows left or over for the current week | done |
+| Leftover-to-plan loop | Leftovers sit on the pantry shelf without a meal suggestion | The planner prompt now uses `Leftover:` rows in lunch before planning a new lunch dish | done |
+| Expiry reminders | A use-by date only warns when the pantry page is open | An in-app nudge now appears above the tab bar when food is due in 3 days, with a one-day hide. Push still needs the webhook setup | partial |
 | Imported recipe photo | URL import saves text only | Fetch the page image through the same guarded path, strip metadata, store it |
 | Structured group jobs | "Who buys what" is a free note | Add a per-cook claim on shopping lines, with a small `plan_claims` table |
-| Grocery trip per plan | `grocery_trips.plan_id` exists but the form never sets it | Pick a saved plan when recording a trip and compare that plan's estimate |
+| Grocery trip per plan | `grocery_trips.plan_id` exists but the form never sets it | The trip form now picks a saved plan and the list shows its title | done |
 | Accessibility audit | Screen-reader and switch use are untested | Recruit 3 to 5 students, write a short task script, record findings |
 | Error monitoring | Vercel logs are the only record | Add Sentry or a small client error dashboard |
-| URL import tests | Only the HTML-to-text helper has unit tests | Mock the HTTP layer and test redirect, private-address, size and content-type cases |
+| URL import tests | Only the HTML-to-text helper has unit tests | Guard tests now cover private and metadata addresses, content type, declared size and text extraction. The redirect loop has no mock test | partial |
 
 ### Brainstorms
 

@@ -574,7 +574,12 @@ export default function SavedPage() {
           )}
         </section>
 
-        {signedIn && <GroceryTrips plannedTotal={stats.total} />}
+        {signedIn && (
+          <GroceryTrips
+            plannedTotal={stats.total}
+            plans={(plans ?? []).map((plan) => ({ id: plan.id, title: plan.title }))}
+          />
+        )}
 
         {plans !== null && plans.length > 1 && (
           <label className="mb-4 flex flex-col gap-1 text-sm font-bold">

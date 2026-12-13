@@ -35,7 +35,7 @@ function blockedV4(ip: string): boolean {
   );
 }
 
-function blockedAddress(ip: string): boolean {
+export function isBlockedAddress(ip: string): boolean {
   const v = ip.toLowerCase();
   if (isIP(v) === 4) return blockedV4(v);
   const mapped = v.startsWith("::ffff:") ? v.slice(7) : "";
@@ -77,7 +77,7 @@ async function safeUrl(raw: string): Promise<Target> {
   const addresses = isIP(host)
     ? [{ address: host }]
     : await lookup(host, { all: true, verbatim: true });
-  if (addresses.length === 0 || addresses.some((a) => blockedAddress(a.address))) {
+  if (addresses.length === 0 || addresses.some((a) => isBlockedAddress(a.address))) {
     throw new Error("That link points inside a private network.");
   }
   return { url, address: addresses[0].address };
@@ -122,6 +122,20 @@ export function htmlToText(html: string): string {
     .slice(0, MAX_TEXT);
 }
 
+/** Only text pages are read; images, PDFs and binaries are refused. */
+export function isReadableType(type: string): boolean {
+  return (
+    type.includes("text/html") ||
+    type.includes("application/xhtml") ||
+    type.includes("text/plain")
+  );
+}
+
+/** A declared body larger than the ceiling is refused before download. */
+export function exceedsLimit(declared: number): boolean {
+  return Number.isFinite(declared) && declared > MAX_BYTES;
+}
+
 type Page = {
   status: number;
   location: string | null;
@@ -157,16 +171,12 @@ function requestPage(url: URL, address: string): Promise<Page> {
         return;
       }
       const declared = Number(res.headers["content-length"] ?? 0);
-      if (declared > MAX_BYTES) {
+      if (exceedsLimit(declared)) {
         res.resume();
         reject(new Error("That page is too large to read."));
         return;
       }
-      if (
-        !type.includes("text/html") &&
-        !type.includes("application/xhtml") &&
-        !type.includes("text/plain")
-      ) {
+      if (!isReadableType(type)) {
         res.resume();
         reject(new Error("That link is not a recipe page coci can read."));
         return;

@@ -19,6 +19,22 @@ function startOfMonth(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
+/** Monday of the current week, as a date-only string. */
+function startOfWeek(offsetWeeks = 0): string {
+  const d = new Date();
+  const day = (d.getDay() + 6) % 7; // Monday = 0
+  d.setDate(d.getDate() - day - offsetWeeks * 7);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+function sumBetween(trips: Trip[], from: string, to: string): number {
+  return trips
+    .filter((t) => t.spent_on >= from && t.spent_on < to)
+    .reduce((acc, t) => acc + t.amount, 0);
+}
+
 /** Actual grocery spend, kept beside the plan estimate instead of replacing it. */
 export default function GroceryTrips({ plannedTotal }: { plannedTotal: number }) {
   const [trips, setTrips] = useState<Trip[] | null>(null);
@@ -102,6 +118,21 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
     .reduce((acc, t) => acc + t.amount, 0);
   const allTotal = (trips ?? []).reduce((acc, t) => acc + t.amount, 0);
 
+  const weekStart = startOfWeek();
+  const lastWeekStart = startOfWeek(1);
+  const weekTrips = (trips ?? []).filter((t) => t.spent_on >= weekStart);
+  const weekTotal = weekTrips.reduce((acc, t) => acc + t.amount, 0);
+  const lastWeekTotal = sumBetween(trips ?? [], lastWeekStart, weekStart);
+  const change = weekTotal - lastWeekTotal;
+  const topLabel =
+    weekTrips.length === 0
+      ? ""
+      : [...weekTrips]
+          .sort((a, b) => b.amount - a.amount)
+          .slice(0, 2)
+          .map((t) => t.label || "Grocery run")
+          .join(", ");
+
   return (
     <section className="mt-6 border-t border-line pt-4" aria-label="Grocery actuals">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -112,6 +143,31 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
         What the market actually charged, next to the {pesos(plannedTotal)} the saved plans
         estimated.
       </p>
+
+      <div className="mt-3 rounded-sm bg-paper-deep px-4 py-3" aria-live="polite">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-sm font-bold">This week at the market</p>
+          <p className="font-display text-2xl font-semibold">{pesos(weekTotal)}</p>
+        </div>
+        <p className="mt-0.5 text-xs text-mute">
+          {weekTrips.length === 0
+            ? "No trips recorded since Monday. Add one below."
+            : `${weekTrips.length} ${weekTrips.length === 1 ? "trip" : "trips"} since Monday${topLabel ? ` · ${topLabel}` : ""}`}
+        </p>
+        {lastWeekTotal > 0 ? (
+          <p className="mt-1 text-xs font-bold text-ink-soft">
+            {change === 0
+              ? "Same as last week."
+              : change > 0
+                ? `${pesos(change)} more than last week (${pesos(lastWeekTotal)}).`
+                : `${pesos(Math.abs(change))} less than last week (${pesos(lastWeekTotal)}).`}
+          </p>
+        ) : (
+          <p className="mt-1 text-xs text-mute">
+            Last week has no recorded trips yet, so this is the first comparison.
+          </p>
+        )}
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <label className="min-w-0 flex-1 text-sm font-bold">
           <span className="sr-only">Trip total in pesos</span>
@@ -177,7 +233,8 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
             ))}
           </ul>
           <p className="mt-2 text-xs text-mute">
-            All recorded trips: {pesos(allTotal)}. Plan estimate: {pesos(plannedTotal)}.
+            All recorded trips: {pesos(allTotal)}. Plan estimate: {pesos(plannedTotal)}. Month to
+            date: {pesos(monthTotal)}.
           </p>
         </>
       )}

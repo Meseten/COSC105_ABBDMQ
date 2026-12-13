@@ -75,6 +75,27 @@ Both captures come from the live app at [cocicoci.vercel.app](https://cocicoci.v
   line prices and rebuilding the summary so an old plan cannot silently claim a ₱0
   basket. A plan whose list is empty says **nothing to buy** and shows the estimated
   value of the pantry stock it used, so ₱0 is explained rather than hidden.
+- Household mode, first slice: start a household in Settings or join with a
+  six-character invite code, and members share one pantry shelf. Plans, boards and
+  grocery ticks stay personal. Needs the `20261202_households.sql` migration applied.
+- Group boards: on a post you own, search a cook by display name and seat them at the
+  board. Each seated cook can keep a private note for swaps and who buys what. The
+  plan body stays under the owner's edit. Needs `20261203_five_builds.sql`.
+- Meal swap: open a saved plan and tap Swap on two meals to trade their days. The
+  change is saved to the plan.
+- Leftovers and expiry: pantry rows can carry a use-by date; the shelf warns about
+  anything due in three days, and Cook mode can keep a portion as a leftover with a
+  three-day date. Needs `20261203_five_builds.sql`.
+- Recipe import from a link now reads the page on the server, with no private-network
+  access, rechecked redirects, an 8 second budget and a 1.5 MB ceiling. Pasting the
+  text still works when a page refuses to load.
+- Grocery trips now show a weekly recap: Monday-to-Sunday spend, trip count, top stops
+  and the change from last week.
+- Remembered prices: a price you type on a grocery line is kept on this device for
+  that item and quantity, so later estimates use your number before the market table.
+- Avoid-list warning: when a dish name, description or ingredient line mentions
+  something on your avoid list, the plan shows a "Check before you cook" notice. It is
+  a text check only; the app cannot verify labels or cross-contact.
 - `/guide` is a five-minute walkthrough of that loop: pantry, plan, save, grocery
   editing, restock, trip actuals, the ₱0 case and quick answers. Linked from home,
   pantry, profile, settings and help.
@@ -113,8 +134,10 @@ Both captures come from the live app at [cocicoci.vercel.app](https://cocicoci.v
 - Optional phone pings: the service worker accepts push payloads, Settings can
   store this device, and `/api/push/notify` sends from an authenticated
   Supabase notification webhook. The subscription API accepts only known
-  browser push services over HTTPS. Without VAPID and webhook configuration the
-  in-app bell still works and the settings screen says push is off.
+  browser push services over HTTPS. The VAPID pair is set locally, but delivery
+  also needs `SUPABASE_SERVICE_ROLE_KEY` and `PUSH_WEBHOOK_SECRET` plus the
+  Supabase notification webhook; until then the in-app bell still works and the
+  settings screen says push is off.
 - Old avatar and board-photo files are removed from storage after the profile
   or post update succeeds; deleting a post removes its photo too.
 - Light/dark theme with toasts and app-style motion; `prefers-reduced-motion`

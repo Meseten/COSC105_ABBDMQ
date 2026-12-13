@@ -169,8 +169,8 @@ export default function RecipesPage() {
   };
 
   const importRecipe = async () => {
-    if (!importText.trim()) {
-      toast.error("Paste the recipe text first (the link is optional).");
+    if (!importText.trim() && !importUrl.trim()) {
+      toast.error("Add a recipe link, or paste the recipe text.");
       return;
     }
     setImportBusy(true);
@@ -405,7 +405,7 @@ export default function RecipesPage() {
                   </p>
                 </div>
                 <label className="flex flex-col gap-1 text-sm font-bold">
-                  Recipe link (optional)
+                  Recipe link (coci reads the page)
                   <input
                     type="url"
                     value={importUrl}
@@ -416,7 +416,7 @@ export default function RecipesPage() {
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-sm font-bold">
-                  Recipe text
+                  Recipe text (optional when the link works)
                   <textarea
                     value={importText}
                     maxLength={12000}

@@ -15,9 +15,16 @@ import { archivePlanToKitchen } from "@/lib/kitchen-sync";
 import {
   bumpPostView,
   deleteSharedPlan,
+  findCooks,
+  inviteCollaborator,
+  loadCollaborators,
   loadOnePublicPlan,
+  removeCollaborator,
+  saveCollaboratorNote,
   toggleLike,
   updateSharedPlan,
+  type CookHit,
+  type PlanCollaborator,
   type PublicPlan,
 } from "@/lib/community";
 import { BOARD_TAGS, TAG_LIMIT } from "@/lib/tags";
@@ -45,6 +52,13 @@ export default function SharedPlanPage() {
   const [editVisibility, setEditVisibility] = useState<"public" | "buddies">("public");
   const [editTags, setEditTags] = useState<string[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [collaborators, setCollaborators] = useState<PlanCollaborator[] | null>(null);
+  const [cookTerm, setCookTerm] = useState("");
+  const [cookHits, setCookHits] = useState<CookHit[] | null>(null);
+  const [searchingCooks, setSearchingCooks] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
 
   useEffect(() => {
     if (session === undefined || !id) return;
@@ -76,6 +90,83 @@ export default function SharedPlanPage() {
       alive = false;
     };
   }, [session, id]);
+
+  const planId = plan?.id ?? "";
+
+  useEffect(() => {
+    if (!userId || !planId) return;
+    let alive = true;
+    void loadCollaborators(planId).then((rows) => {
+      if (!alive) return;
+      setCollaborators(rows);
+      setNoteDraft(rows.find((row) => row.userId === userId)?.note ?? "");
+    });
+    return () => {
+      alive = false;
+    };
+  }, [userId, planId]);
+
+  const searchCooks = async () => {
+    if (cookTerm.trim().length < 2) {
+      toast.error("Type at least two letters of their display name.");
+      return;
+    }
+    setSearchingCooks(true);
+    try {
+      setCookHits(await findCooks(cookTerm));
+    } catch {
+      toast.error("Could not search cooks just now.");
+    } finally {
+      setSearchingCooks(false);
+    }
+  };
+
+  const invite = async (hit: CookHit) => {
+    if (!plan) return;
+    setInviteBusy(true);
+    try {
+      await inviteCollaborator(plan.id, hit.id);
+      setCollaborators(await loadCollaborators(plan.id));
+      setCookHits(null);
+      setCookTerm("");
+      toast.success(`${hit.name} is on this board now.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not invite that cook.");
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const unseat = async (member: PlanCollaborator) => {
+    if (!plan) return;
+    try {
+      await removeCollaborator(plan.id, member.userId);
+      setCollaborators((cur) => cur?.filter((row) => row.userId !== member.userId) ?? null);
+      toast.success("Removed from the board.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not remove that cook.");
+    }
+  };
+
+  const mine = collaborators?.find((row) => row.userId === userId) ?? null;
+
+  const saveNote = async () => {
+    if (!plan || !mine) return;
+    setSavingNote(true);
+    try {
+      await saveCollaboratorNote(plan.id, noteDraft);
+      setCollaborators((cur) =>
+        cur?.map((row) =>
+          row.userId === mine.userId ? { ...row, note: noteDraft.trim().slice(0, 500) } : row,
+        ) ?? null,
+      );
+      toast.success("Note saved on the board.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the note.");
+    } finally {
+      setSavingNote(false);
+    }
+  };
 
   const router = useRouter();
 
@@ -301,6 +392,124 @@ export default function SharedPlanPage() {
               )}
               {signedIn && userId !== plan.user_id && <ReportButton kind="post" id={plan.id} />}
             </div>
+
+            {userId === plan.user_id && (
+              <section
+                className="mt-6 border-t border-line pt-4"
+                aria-label="Group board"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="font-display text-xl font-semibold">Group board</h2>
+                  <span className="text-xs text-mute">
+                    {collaborators?.length ?? 0}{" "}
+                    {(collaborators?.length ?? 0) === 1 ? "cook seated" : "cooks seated"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-mute">
+                  Seat cooks you plan with. Each cook can keep a private note on this
+                  board. Only you can add or remove seats.
+                </p>
+                <form
+                  className="mt-3 flex flex-wrap gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void searchCooks();
+                  }}
+                >
+                  <label className="min-w-0 flex-1 text-sm font-bold">
+                    <span className="sr-only">Cook display name</span>
+                    <input
+                      value={cookTerm}
+                      onChange={(e) => setCookTerm(e.target.value)}
+                      maxLength={40}
+                      placeholder="Find a cook by display name"
+                      className="h-10 w-full px-3 text-sm font-normal"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={searchingCooks}
+                    className="min-h-10 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70 disabled:opacity-60"
+                  >
+                    {searchingCooks ? "Searching..." : "Search"}
+                  </button>
+                </form>
+                {cookHits && (
+                  <ul className="mt-2 divide-y divide-line border-y border-line">
+                    {cookHits.length === 0 ? (
+                      <li className="py-2 text-sm text-mute">No cook has that display name.</li>
+                    ) : (
+                      cookHits
+                        .filter((hit) => hit.id !== plan.user_id)
+                        .map((hit) => (
+                          <li key={hit.id} className="flex items-center gap-2 py-2">
+                            <Avatar name={hit.name} url={hit.avatar} size={26} />
+                            <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                              {hit.name}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={inviteBusy}
+                              onClick={() => void invite(hit)}
+                              className="min-h-8 rounded-full bg-herb px-3 text-xs font-bold text-paper active:opacity-70 disabled:opacity-60"
+                            >
+                              Invite
+                            </button>
+                          </li>
+                        ))
+                    )}
+                  </ul>
+                )}
+                {collaborators && collaborators.length > 0 && (
+                  <ul className="mt-3 divide-y divide-line border-t border-line">
+                    {collaborators.map((member) => (
+                      <li key={member.userId} className="flex flex-wrap items-center gap-2 py-2">
+                        <Avatar name={member.name ?? "A cook"} url={member.avatar} size={26} />
+                        <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                          {member.name ?? "A cook"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void unseat(member)}
+                          className="min-h-8 rounded-full px-3 text-xs font-bold text-brake active:opacity-70"
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {userId !== plan.user_id && mine && (
+              <section
+                className="mt-6 border-t border-line pt-4"
+                aria-label="Your note on this group board"
+              >
+                <h2 className="font-display text-xl font-semibold">Your note on this board</h2>
+                <p className="mt-1 text-xs text-mute">
+                  Private to you and the cook who shared the board. Use it for swaps or
+                  who buys what.
+                </p>
+                <textarea
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  className="mt-2 w-full px-3 py-2 text-base"
+                  placeholder="I can bring the garlic and rice."
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveNote()}
+                  disabled={savingNote}
+                  className="mt-2 min-h-10 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70 disabled:opacity-60"
+                >
+                  {savingNote ? "Saving..." : "Save note"}
+                </button>
+              </section>
+            )}
 
             <div className="mt-6">
               <PlanView plan={plan.plan} />

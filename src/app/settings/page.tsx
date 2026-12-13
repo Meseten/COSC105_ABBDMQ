@@ -24,6 +24,7 @@ import {
 } from "@/lib/push";
 import { loadBlockedCooks, unblockUser, type BlockedCook } from "@/lib/blocks";
 import LanguagePicker from "@/components/LanguagePicker";
+import HouseholdCard from "@/components/HouseholdCard";
 import { SettingsSkeleton } from "@/components/PageSkeletons";
 
 /** Reads the current look: stored pick, or system when nothing chose yet. */
@@ -558,6 +559,8 @@ export default function SettingsPage() {
             </div>
           </section>
         )}
+
+        <HouseholdCard />
 
         <section className="border-t border-line py-5">
           <h2 className="text-base font-bold">Privacy</h2>

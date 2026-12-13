@@ -9,7 +9,7 @@ import PlanView from "@/components/PlanView";
 import CookMode from "@/components/CookMode";
 import GroceryTrips from "@/components/GroceryTrips";
 import WeekGrid from "@/components/WeekGrid";
-import { deletePlan, loadPlans, planToText, setPinned } from "@/lib/plans";
+import { deletePlan, loadPlans, planToText, setPinned, swapMeals } from "@/lib/plans";
 import { haptic } from "@/lib/haptics";
 import { Pin, Plus, Printer, X } from "lucide-react";
 import { sharePlan } from "@/lib/community";
@@ -512,6 +512,16 @@ export default function SavedPage() {
 
   const open = plans?.find((p) => p.id === openId) ?? null;
 
+  const swapPlanMeals = async (
+    a: { day: number; slot: "breakfast" | "lunch" | "dinner" },
+    b: { day: number; slot: "breakfast" | "lunch" | "dinner" },
+  ) => {
+    if (!open) return;
+    const next = await swapMeals(open, a, b);
+    setPlans((cur) => cur?.map((p) => (p.id === next.id ? next : p)) ?? null);
+    toast.success("Meals swapped. The shopping list still fits both.");
+  };
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? (plans ?? []).filter((p) => p.title.toLowerCase().includes(q)) : plans ?? [];
@@ -781,7 +791,11 @@ export default function SavedPage() {
                 </button>
               </div>
             </div>
-            {view === "days" ? <PlanView plan={open.plan} /> : <WeekGrid plan={open.plan} />}
+            {view === "days" ? (
+              <PlanView plan={open.plan} onSwap={swapPlanMeals} />
+            ) : (
+              <WeekGrid plan={open.plan} />
+            )}
           </div>
         </div>
       )}

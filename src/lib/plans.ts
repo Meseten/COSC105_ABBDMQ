@@ -3,7 +3,13 @@
 import { db } from "./db";
 import { grantPlanXp } from "./community";
 import { flushSyncQueue, queueSync, registerSyncExecutor, type SyncStatus } from "./sync-queue";
-import { planTitle, type MealPlanResult, type PlannedMeal, type SavedPlan } from "./types";
+import {
+  planTitle,
+  type MealPlanResult,
+  type MealSlot,
+  type PlannedMeal,
+  type SavedPlan,
+} from "./types";
 import { repairPlan, summaryFor } from "./prices";
 
 const LOCAL_KEY = "pantrypal.plans.v2";
@@ -324,6 +330,28 @@ export async function updateShoppingItem(
       : item,
   );
   return persistEditedPlan(withShoppingList(saved, list));
+}
+
+/** Swaps two meals on a saved plan, so Tuesday can trade with Friday. */
+export async function swapMeals(
+  saved: SavedPlan,
+  a: { day: number; slot: MealSlot },
+  b: { day: number; slot: MealSlot },
+): Promise<SavedPlan> {
+  const ia = saved.plan.mealPlan.findIndex((d) => d.day === a.day);
+  const ib = saved.plan.mealPlan.findIndex((d) => d.day === b.day);
+  if (ia < 0 || ib < 0) throw new Error("That day is not on this plan.");
+  if (ia === ib && a.slot === b.slot) return saved;
+  const mealPlan = saved.plan.mealPlan.map((day) => ({
+    ...day,
+    meals: { ...day.meals },
+  }));
+  const first = mealPlan[ia].meals[a.slot];
+  const second = mealPlan[ib].meals[b.slot];
+  if (!first || !second) throw new Error("That meal is empty, so there is nothing to swap.");
+  mealPlan[ia].meals[a.slot] = second;
+  mealPlan[ib].meals[b.slot] = first;
+  return persistEditedPlan({ ...saved, plan: { ...saved.plan, mealPlan } });
 }
 
 /** Adds a line the cook wants on this run (a market extra, say). */

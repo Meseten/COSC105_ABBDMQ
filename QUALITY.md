@@ -110,19 +110,38 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
   photo it just uploaded; the share dialog clears and revokes its preview on close; chat
   send guards double taps. Comments and comment-likes load in parallel, and the layout
   preconnects to Supabase.
-- Checks: `npx tsc --noEmit`, `npx eslint .`, `npm run test:unit` (34/34) and
+- Checks: `npx tsc --noEmit`, `npx eslint .`, `npm run test:unit` (38/38) and
   `npm run build` (40 routes, 94 precached assets) pass. Production `/` and
   `/community/chat` return 200. The new loading and photo work was not re-exercised in
   a signed-in browser run; hosted CAPTCHA still blocks headless sign-in.
+- Peso memory and safety: a corrected grocery price is remembered per item and
+  quantity on the device, and the plan view warns when a dish's text mentions an
+  avoid-list item. The warning is word matching only, not a label or cross-contact check.
+- Household mode (first slice): Settings can create a household or join one with a
+  six-character invite code. Pantry reads, edits and deletes use the shared shelf when
+  the cook is a member; plans and grocery ticks remain personal. The new migration
+  `20261202_households.sql` creates the tables, invite-code functions and pantry
+  policies. It must be applied before the feature can run; the browser path was not
+  exercised against a live database in this pass.
+- Five kitchen builds (code complete, not yet live): group boards seat cooks on a
+  shared post with per-cook notes; saved plans can swap two meals; pantry rows carry a
+  use-by date and Cook mode can keep a leftover portion; recipe import can read a
+  public link through a guarded server fetch; and grocery trips report a
+  Monday-to-Sunday recap against last week. The first two need
+  `20261203_five_builds.sql` applied before their database paths work.
+- Browser evidence on 2 December: the full Playwright run passed 31/44 against the
+  production build. Two public failures were fixed (the guest sign-in link locator and
+  a seeded board price); the remaining 11 are signed-in specs stopped by CAPTCHA at
+  signup, not app assertion failures.
 
 ## 7. Maintainability
 
 - Modularity: pages → components → lib/engine split; no cross-import cycles; server-only markers on the Gemini client.
 - Type safety: `tsc --noEmit` clean (0 errors); strict mode.
-- Unit tests: Vitest covers `parsePlanResult`, `repairPlan`, the photo type/size gate, the AI input validator and the hosted password policy (34 tests in 6 files); `npm run test:unit` runs them in CI before the build.
+- Unit tests: Vitest covers `parsePlanResult`, `repairPlan`, the photo type/size gate, the AI input validator, the hosted password policy, the avoid-list matcher and URL-page text extraction (40 tests in 8 files); `npm run test:unit` runs them in CI before the build.
 - End-to-end tests: a Playwright suite in `tests/e2e` covers the community flow, the signed-in write path (pantry row, grocery tick, owner post edit), avatar upload and removal, widths at 375 and 768, email/password sign-in, the desktop rail gutter and centered column, the comares lists (follow, unfollow, guest gate), the kitchen talk room (composer above the tab bar, own bubble, delete), the enforced nonce CSP, the signed-out 401s on both AI routes, and the client-side AI input gate (mash and non-food refusals). The signed-in suite passed 44/44 against a production build on 1 December 2026 with the hosted CAPTCHA temporarily disabled, then CAPTCHA was restored. Run `npm test` against a dev server on 127.0.0.1:37999 before a release.
 - CI: `.github/workflows/ci.yml` runs `npm ci`, lint, `tsc --noEmit`, `npm run test:unit`, `npm audit --audit-level=high` and the production build on every push and pull request. A second job runs the Playwright suite on port 37999 when the Supabase repository secrets exist and records a skip in the job summary when they do not.
-- Migrations: versioned SQL files `0001` through `20261201_revoke_destructive_grants.sql` (including the notification lockdown, the plan-likes read policy, the explicit erasure coverage and the browser-role destructive-grant revoke) record the database state; `supabase/README.md` lists the order, the manual apply process and the drift queries. Destructive changes are documented inline. All files were applied to the live project on 1 December 2026 and the security objects were read back.
+- Migrations: versioned SQL files `0001` through `20261203_five_builds.sql` record the database state; `supabase/README.md` lists the order, the manual apply process and the drift queries. Files through `20261201_revoke_destructive_grants.sql` were applied to the live project on 1 December 2026. `20261202_households.sql` and `20261203_five_builds.sql` still need a manual apply; the household, group-board, leftover and expiry paths stay unavailable until then.
 - Dependency upkeep: `.github/dependabot.yml` opens grouped weekly npm pull requests for Next/React and Supabase.
 - Config: no build-time wizardry; plain `next build`.
 

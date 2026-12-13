@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { ChefHat, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { MEAL_SLOTS, type MealPlanResult } from "@/lib/types";
-import { deductPantry } from "@/lib/pantry";
+import { addLeftover, deductPantry } from "@/lib/pantry";
 
 type WakeLockLike = { release: () => Promise<void> };
 
@@ -27,6 +27,7 @@ export default function CookMode({
   );
   const [at, setAt] = useState(0);
   const [deducting, setDeducting] = useState(false);
+  const [keeping, setKeeping] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,6 +87,18 @@ export default function CookMode({
       toast.error("Could not update the pantry.");
     } finally {
       setDeducting(false);
+    }
+  };
+
+  const keepLeftover = async () => {
+    setKeeping(true);
+    try {
+      await addLeftover(current.meal.name);
+      toast.success(`Saved a portion of ${current.meal.name}. Use it within 3 days.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save the leftover.");
+    } finally {
+      setKeeping(false);
     }
   };
 
@@ -173,15 +186,25 @@ export default function CookMode({
           <p className="mt-8 text-sm text-mute">
             AI-generated plan. Read the full recipe before cooking and taste as you go.
           </p>
-          <button
-            type="button"
-            onClick={() => void cookedThis()}
-            disabled={deducting}
-            className="mt-6 inline-flex min-h-12 items-center gap-2 rounded-full bg-herb px-6 text-base font-bold text-paper active:opacity-70 disabled:opacity-60"
-          >
-            <ChefHat className="size-5" aria-hidden="true" />
-            {deducting ? "Updating pantry..." : "I cooked this · deduct from pantry"}
-          </button>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void cookedThis()}
+              disabled={deducting}
+              className="inline-flex min-h-12 items-center gap-2 rounded-full bg-herb px-6 text-base font-bold text-paper active:opacity-70 disabled:opacity-60"
+            >
+              <ChefHat className="size-5" aria-hidden="true" />
+              {deducting ? "Updating pantry..." : "I cooked this · deduct from pantry"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void keepLeftover()}
+              disabled={keeping}
+              className="inline-flex min-h-12 items-center gap-2 rounded-full border border-line bg-card px-5 text-base font-bold active:opacity-70 disabled:opacity-60"
+            >
+              {keeping ? "Saving..." : "Keep a leftover portion"}
+            </button>
+          </div>
         </div>
       </div>
 

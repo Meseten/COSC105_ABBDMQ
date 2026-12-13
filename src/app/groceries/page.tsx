@@ -26,7 +26,7 @@ import { haptic } from "@/lib/haptics";
 import SwipeToDelete from "@/components/SwipeToDelete";
 import { loadChecks, setAllChecks, setCheck } from "@/lib/grocery";
 import { restockPantry } from "@/lib/pantry";
-import { estimateItemCost } from "@/lib/prices";
+import { estimateItemCost, rememberPrice } from "@/lib/prices";
 import { Bar, ListRowsSkeleton } from "@/components/PageSkeletons";
 import { pesos, type SavedPlan } from "@/lib/types";
 
@@ -140,6 +140,10 @@ export default function GroceriesPage() {
             estimatedCost,
           });
       replacePlan(next);
+      // The cook's corrected price is the best local estimate we have.
+      if (Number.isFinite(typed) && typed > 0) {
+        rememberPrice(name, form.quantity, estimatedCost);
+      }
       if (form.original && picked.includes(form.original)) {
         setPicked((prev) => prev.filter((n) => n !== form.original));
       }
@@ -164,7 +168,7 @@ export default function GroceriesPage() {
           <p className="mt-1 text-sm text-mute">
             One tick-off list per plan. Tick items as they land in the basket, edit a
             line when the market differs, then move what you bought onto the pantry
-            shelf.{" "}
+            shelf. A price you type is remembered on this device for next time.{" "}
             <Link
               href="/guide#groceries"
               className="font-bold text-herb underline underline-offset-4"

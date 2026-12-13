@@ -1,8 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { MEAL_SLOTS, pesos, type MealPlanResult } from "@/lib/types";
+import toast from "react-hot-toast";
+import { MEAL_SLOTS, pesos, type MealPlanResult, type MealSlot } from "@/lib/types";
 import { estimatePantryUsed } from "@/lib/prices";
+import { avoidMatches } from "@/lib/allergens";
 
 function fmtDate(iso: string): string {
   try {
@@ -24,10 +26,47 @@ function statusTone(status: string): string {
   return "text-sun-deep";
 }
 
-export default function PlanView({ plan }: { plan: MealPlanResult }) {
+type SwapSpot = { day: number; slot: MealSlot; name: string };
+
+export default function PlanView({
+  plan,
+  onSwap,
+}: {
+  plan: MealPlanResult;
+  onSwap?: (
+    a: { day: number; slot: MealSlot },
+    b: { day: number; slot: MealSlot },
+  ) => Promise<void>;
+}) {
   const [openDay, setOpenDay] = useState(0);
   const [bought, setBought] = useState<Set<number>>(new Set());
+  const [swapPick, setSwapPick] = useState<SwapSpot | null>(null);
+  const [swapping, setSwapping] = useState(false);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const tapSwap = async (spot: SwapSpot) => {
+    if (!onSwap) return;
+    if (!swapPick) {
+      setSwapPick(spot);
+      return;
+    }
+    if (swapPick.day === spot.day && swapPick.slot === spot.slot) {
+      setSwapPick(null);
+      return;
+    }
+    setSwapping(true);
+    try {
+      await onSwap(
+        { day: swapPick.day, slot: swapPick.slot },
+        { day: spot.day, slot: spot.slot },
+      );
+      setSwapPick(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not swap those meals.");
+    } finally {
+      setSwapping(false);
+    }
+  };
 
   const toggleBought = (index: number) => {
     setBought((prev) => {
@@ -62,6 +101,9 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
   );
   const pantryUsed = estimatePantryUsed(plan);
   const nothingToBuy = plan.shoppingList.length === 0;
+  const avoidHits = avoidMatches(plan, plan.request.avoid ?? []);
+  const avoidTerms = [...new Set(avoidHits.map((hit) => hit.term))].join(", ");
+  const avoidMeals = [...new Set(avoidHits.flatMap((hit) => hit.meals))].join(", ");
 
   const copyList = async () => {
     const text = plan.shoppingList
@@ -82,6 +124,20 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
       <p className="mt-1 text-sm text-mute">
         {line.join(" · ")} · {fmtDate(plan.generatedAt)}
       </p>
+
+      {avoidHits.length > 0 && (
+        <div
+          role="alert"
+          className="mt-6 rounded-sm border-l-4 border-brake bg-paper-deep px-4 py-3"
+        >
+          <p className="text-sm font-bold">Check before you cook</p>
+          <p className="mt-1 text-xs text-mute">
+            Your avoid list mentions {avoidTerms}. These dishes mention it too:{" "}
+            {avoidMeals}. coci cannot check labels or cross-contact, so read the
+            ingredients and ask when you are not sure.
+          </p>
+        </div>
+      )}
 
       <div
         role="tablist"
@@ -118,13 +174,50 @@ export default function PlanView({ plan }: { plan: MealPlanResult }) {
         aria-labelledby={`day-tab-${openDay}`}
         className="rounded-b-md border border-line bg-card p-4 sm:p-5"
       >
+        {onSwap && (
+          <p className="mb-4 text-xs text-mute" aria-live="polite">
+            {swapPick
+              ? `Swap “${swapPick.name}” with another meal. Tap it again to cancel.`
+              : "Tap Swap on two meals to trade their days."}
+          </p>
+        )}
         <ul className="flex flex-col gap-5">
           {MEAL_SLOTS.map((slot) => {
             const meal = plan.mealPlan[openDay]?.meals?.[slot];
             if (!meal) return null;
+            const picked =
+              swapPick?.day === plan.mealPlan[openDay]?.day && swapPick?.slot === slot;
             return (
-              <li key={slot} className="border-b border-line pb-5 last:border-0 last:pb-0">
-                <p className="text-sm font-bold text-sun-deep first-letter:uppercase">{slot}</p>
+              <li
+                key={slot}
+                className={`border-b border-line pb-5 last:border-0 last:pb-0 ${
+                  picked ? "rounded-sm bg-sun/10 px-2 ring-1 ring-sun" : ""
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-sm font-bold text-sun-deep first-letter:uppercase">{slot}</p>
+                  {onSwap && (
+                    <button
+                      type="button"
+                      aria-pressed={picked}
+                      disabled={swapping}
+                      onClick={() =>
+                        void tapSwap({
+                          day: plan.mealPlan[openDay].day,
+                          slot,
+                          name: meal.name,
+                        })
+                      }
+                      className={`min-h-8 shrink-0 rounded-full px-3 text-xs font-bold transition-colors active:opacity-70 disabled:opacity-50 ${
+                        picked
+                          ? "bg-sun text-ink"
+                          : "bg-paper-deep text-mute hover:text-herb"
+                      }`}
+                    >
+                      {picked ? "Picked" : "Swap"}
+                    </button>
+                  )}
+                </div>
                 <h4 className="mt-1 font-display text-xl font-semibold">{meal.name}</h4>
                 {meal.description && (
                   <p className="mt-1 text-base text-mute">{meal.description}</p>

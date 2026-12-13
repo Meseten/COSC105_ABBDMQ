@@ -40,6 +40,8 @@ earlier ones exist.
 | 26 | `20261201_rls_index_audit.sql` | plan-likes read policy, board visibility, follower/report indexes |
 | 27 | `20261202_account_erasure_coverage.sql` | explicit block and follow-request deletes in `delete_my_account()` |
 | 28 | `20261201_revoke_destructive_grants.sql` | remove `TRUNCATE`, `REFERENCES` and `TRIGGER` from browser roles |
+| 29 | `20261202_households.sql` | shared-pantry households, membership policies and create/join/leave functions |
+| 30 | `20261203_five_builds.sql` | pantry use-by/leftover columns and group-board note policy |
 
 ## Manual apply
 
@@ -50,7 +52,9 @@ earlier ones exist.
    lockdown exists, and the coverage file replaces that erasure function after
    the block and follow-request tables exist. Run
    `20261201_revoke_destructive_grants.sql` after the coverage file; it only
-   changes browser-role privileges and is independent of the table order.
+   changes browser-role privileges and is independent of the table order. Run
+   `20261202_households.sql` before `20261203_five_builds.sql`; the later file
+   adds pantry columns and a collaborator policy only.
 3. Read back the objects the file names: for example
    `select proname from pg_proc where proname in ('delete_my_account', 'enforce_write_cap');`
    and `select tgname from pg_trigger where tgname like 'write_cap_%';`.

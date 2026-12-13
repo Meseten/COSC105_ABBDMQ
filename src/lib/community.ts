@@ -314,6 +314,115 @@ export async function sharePlan(
   return id;
 }
 
+export interface PlanCollaborator {
+  userId: string;
+  name: string | null;
+  avatar: string | null;
+  role: "editor" | "viewer";
+  note: string;
+}
+
+export interface CookHit {
+  id: string;
+  name: string;
+  avatar: string | null;
+}
+
+/** The cooks seated at one shared board, owner first. */
+export async function loadCollaborators(planId: string): Promise<PlanCollaborator[]> {
+  const sb = db();
+  if (!sb) return [];
+  const { data, error } = await sb
+    .from("plan_collaborators")
+    .select("user_id, role, note")
+    .eq("plan_id", planId)
+    .limit(20);
+  if (error || !data || data.length === 0) return [];
+  const ids = data.map((r) => String(r.user_id));
+  const { data: profiles } = await sb
+    .from("profiles")
+    .select("id, display_name, avatar_url")
+    .in("id", ids);
+  const byId = new Map(
+    (profiles ?? []).map((p) => [
+      String(p.id),
+      p as { display_name?: string | null; avatar_url?: string | null },
+    ]),
+  );
+  return data.map((r) => {
+    const id = String(r.user_id);
+    const profile = byId.get(id);
+    return {
+      userId: id,
+      name: profile?.display_name ?? null,
+      avatar: profile?.avatar_url ? String(profile.avatar_url) : null,
+      role: r.role === "viewer" ? "viewer" : "editor",
+      note: String(r.note ?? ""),
+    };
+  });
+}
+
+/** Finds cooks by display name for an owner's invite. Two letters minimum. */
+export async function findCooks(term: string): Promise<CookHit[]> {
+  const sb = db();
+  const q = term.trim().slice(0, 40);
+  if (!sb || q.length < 2) return [];
+  const { data, error } = await sb
+    .from("profiles")
+    .select("id, display_name, avatar_url")
+    .ilike("display_name", `%${q}%`)
+    .limit(5);
+  if (error || !data) return [];
+  return data.map((p) => ({
+    id: String(p.id),
+    name: String(p.display_name ?? "A cook"),
+    avatar: p.avatar_url ? String(p.avatar_url) : null,
+  }));
+}
+
+/** Owner seats another cook at the board; the database checks the owner. */
+export async function inviteCollaborator(planId: string, cookId: string): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Sign in to invite a cook.");
+  const { data } = await sb.auth.getUser();
+  const uid = data.user?.id ?? null;
+  if (!uid) throw new Error("Sign in to invite a cook.");
+  const { error } = await sb.from("plan_collaborators").insert({
+    plan_id: planId,
+    user_id: cookId,
+    role: "editor",
+    note: "",
+    invited_by: uid,
+  });
+  if (error && error.code !== "23505") throw new Error(error.message);
+}
+
+export async function removeCollaborator(planId: string, cookId: string): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Storage not configured.");
+  const { error } = await sb
+    .from("plan_collaborators")
+    .delete()
+    .eq("plan_id", planId)
+    .eq("user_id", cookId);
+  if (error) throw new Error(error.message);
+}
+
+/** A cook writes their own note on the shared board. */
+export async function saveCollaboratorNote(planId: string, note: string): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Storage not configured.");
+  const { data } = await sb.auth.getUser();
+  const uid = data.user?.id ?? null;
+  if (!uid) throw new Error("Sign in to write a note.");
+  const { error } = await sb
+    .from("plan_collaborators")
+    .update({ note: note.trim().slice(0, 500) })
+    .eq("plan_id", planId)
+    .eq("user_id", uid);
+  if (error) throw new Error(error.message);
+}
+
 export interface ChatMessageRow {
   id: number;
   user_id: string;

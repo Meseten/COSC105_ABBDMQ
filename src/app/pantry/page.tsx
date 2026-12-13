@@ -14,6 +14,7 @@ import { stashPantryHandoff } from "@/lib/plans";
 import { syncKitchenFromPlans } from "@/lib/kitchen-sync";
 import {
   addPantryItem,
+  daysUntil,
   loadPantry,
   PANTRY_CATEGORIES,
   removePantryItem,
@@ -33,11 +34,13 @@ export default function PantryPage() {
   const [name, setName] = useState("");
   const [quantity, setQuantity] = useState("");
   const [category, setCategory] = useState<string>("other");
+  const [expiresOn, setExpiresOn] = useState("");
   const [busy, setBusy] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editQuantity, setEditQuantity] = useState("");
   const [editCategory, setEditCategory] = useState<string>("other");
+  const [editExpires, setEditExpires] = useState("");
 
   useEffect(() => {
     void loadPantry().then(setItems);
@@ -51,10 +54,16 @@ export default function PantryPage() {
     }
     setBusy(true);
     try {
-      const item = await addPantryItem({ name: label, quantity, category });
+      const item = await addPantryItem({
+        name: label,
+        quantity,
+        category,
+        expiresOn: expiresOn || null,
+      });
       setItems((cur) => [item, ...(cur ?? [])]);
       setName("");
       setQuantity("");
+      setExpiresOn("");
       if (!value) {
         if (item.syncStatus === "queued") {
           toast(`${item.name} is on this device. The account will catch up when online.`);
@@ -100,6 +109,7 @@ export default function PantryPage() {
     setEditName(item.name);
     setEditQuantity(item.quantity);
     setEditCategory(item.category);
+    setEditExpires(item.expiresOn ?? "");
   };
 
   const saveEdit = async () => {
@@ -109,6 +119,7 @@ export default function PantryPage() {
         name: editName,
         quantity: editQuantity,
         category: editCategory,
+        expiresOn: editExpires || null,
       });
       if (result) {
         setItems((cur) =>
@@ -166,6 +177,10 @@ export default function PantryPage() {
     cat,
     rows: (items ?? []).filter((i) => i.category === cat),
   })).filter((g) => g.rows.length > 0);
+  const soon = (items ?? []).filter((item) => {
+    const left = daysUntil(item.expiresOn);
+    return left !== null && left <= 3;
+  });
 
   return (
     <>
@@ -188,7 +203,7 @@ export default function PantryPage() {
         </section>
 
         <div className="border-y border-line py-4">
-          <div className="grid gap-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]">
+          <div className="grid gap-3 sm:grid-cols-[1.3fr_0.8fr_0.8fr_1fr_auto]">
             <label className="block text-sm font-bold" htmlFor="pantry-name">
               Ingredient
               <input
@@ -217,6 +232,16 @@ export default function PantryPage() {
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="1 bundle"
                 className="mt-1 h-11 w-full px-3 text-base font-normal"
+              />
+            </label>
+            <label className="block text-sm font-bold" htmlFor="pantry-expiry">
+              Use by
+              <input
+                id="pantry-expiry"
+                type="date"
+                value={expiresOn}
+                onChange={(e) => setExpiresOn(e.target.value)}
+                className="mt-1 h-11 w-full px-2 text-sm font-normal"
               />
             </label>
             <label className="block text-sm font-bold" htmlFor="pantry-cat">
@@ -257,6 +282,33 @@ export default function PantryPage() {
             ))}
           </div>
         </div>
+
+        {soon.length > 0 && (
+          <div
+            role="status"
+            className="mt-4 rounded-sm border-l-4 border-sun bg-paper-deep px-4 py-3"
+          >
+            <p className="text-sm font-bold">Use these soon</p>
+            <p className="mt-0.5 text-xs text-mute">
+              {soon
+                .slice(0, 6)
+                .map((item) => {
+                  const left = daysUntil(item.expiresOn);
+                  const when =
+                    left === null
+                      ? ""
+                      : left < 0
+                        ? "past its date"
+                        : left === 0
+                          ? "today"
+                          : `in ${left} ${left === 1 ? "day" : "days"}`;
+                  return `${item.name} (${when})`;
+                })
+                .join(" · ")}
+              {soon.length > 6 ? ` · +${soon.length - 6} more` : ""}
+            </p>
+          </div>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-2">
           <button
@@ -311,7 +363,7 @@ export default function PantryPage() {
                             e.preventDefault();
                             void saveEdit();
                           }}
-                          className="grid gap-2 px-1 py-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]"
+                          className="grid gap-2 px-1 py-3 sm:grid-cols-[1.3fr_0.8fr_0.8fr_1fr_auto]"
                         >
                           <input
                             aria-label="Ingredient name"
@@ -326,6 +378,13 @@ export default function PantryPage() {
                             maxLength={30}
                             onChange={(e) => setEditQuantity(e.target.value)}
                             className="h-10 px-3 text-sm"
+                          />
+                          <input
+                            aria-label="Use by"
+                            type="date"
+                            value={editExpires}
+                            onChange={(e) => setEditExpires(e.target.value)}
+                            className="h-10 px-2 text-sm"
                           />
                           <select
                             aria-label="Kind"
@@ -358,9 +417,27 @@ export default function PantryPage() {
                       ) : (
                         <SwipeToDelete onDelete={() => drop(item)}>
                           <div className="flex min-h-12 items-center gap-3 px-1">
-                            <span className="min-w-0 flex-1 truncate text-sm font-bold">{item.name}</span>
+                            <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                              {item.name}
+                              {item.isLeftover && (
+                                <span className="ml-1.5 rounded bg-sun/20 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-sun-deep uppercase">
+                                  leftover
+                                </span>
+                              )}
+                            </span>
                             {item.quantity && (
                               <span className="text-xs text-mute">{item.quantity}</span>
+                            )}
+                            {item.expiresOn && (
+                              <span
+                                className={`text-[11px] font-bold ${
+                                  (daysUntil(item.expiresOn) ?? 99) <= 3
+                                    ? "text-brake"
+                                    : "text-mute"
+                                }`}
+                              >
+                                use {new Date(`${item.expiresOn}T12:00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric" })}
+                              </span>
                             )}
                             <button
                               type="button"

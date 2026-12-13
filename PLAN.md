@@ -1,4 +1,4 @@
-# coci: features 16-76
+# coci: features 16-86
 
 Each item is backed by real code and a check. Status marks what is verified.
 
@@ -65,24 +65,35 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 74 | Grocery lines editable and restockable | `/groceries` | `updateShoppingItem`, `addShoppingItem`, `removeShoppingItem`; totals rebuilt in the saved plan; Move picked to pantry | done |
 | 75 | Five-minute guide page | `/guide` | static walkthrough of the loop, grocery editing, trips, ₱0 case, quick answers | done |
 | 76 | Skeletons and photo/send cleanup across the app | all routes, comments, chat, share sheet | route `loading.tsx` files, shared `PageSkeletons`, comment/photo deletion, failed-send cleanup, chat send guard | done |
+| 77 | Remember a price corrected at the market | `/groceries` | `rememberPrice()` device memory keyed by normalized item and quantity; `estimateItemCost()` checks it first | done |
+| 78 | Warn when a dish mentions an avoided item | plan view | `avoidMatches()` scans dish names, descriptions and ingredients; warning says it cannot verify labels or cross-contact | done |
+| 79 | Keep a set budget inside the plan prompt | `/api/plan` prompt | System instruction requires cheaper substitutes and forbids invented lower prices; the summary still shows any overage | done |
+| 80 | Harden two public E2E checks | `tests/e2e` | Guest gate scopes its sign-in link; board detail asserts the price label instead of a seeded number | done |
+| 81 | Household mode: one shared pantry shelf | Settings Household card, `/pantry` | `20261202_households.sql`: households, membership, invite codes, create/join/leave functions, household-scoped pantry RLS; pantry reads and writes use the shared shelf | code complete; migration must be applied before use. Plans stay personal |
+| 82 | Group boards: seat cooks and keep per-cook notes | `/community/[id]` | `plan_collaborators` with owner invites, member notes, new note-update policy and `plan_collaborator_count()` | code complete; migration must be applied. The plan body stays owner-edited |
+| 83 | Meal swap on a saved plan | `/saved` PlanView | `swapMeals()` trades two day/slot meals and persists the edited plan to `meal_plans` | done |
+| 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | code complete; migration must be applied |
+| 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; a live third-party page was not fetched in this pass |
+| 86 | Weekly actual-spend recap | `/saved` Grocery trips | `grocery_trips` Monday-to-Sunday total, trip count, top stops and change from last week | done |
 
 ## Checks run
 
 - `npx tsc --noEmit` passes clean.
 - `npx eslint .` passes with no errors and no warnings.
-- `npm run test:unit` passes 34/34 across 6 files, including `repairPlan`, the
-  photo gate and the hosted password policy.
+- `npm run test:unit` passes 40/40 across 8 files, including `repairPlan`, the
+  photo gate, the hosted password policy and the avoid-list matcher.
 - `npm run build` passes, all 40 routes prerender or server-render with 94
   precached assets and 103 kB shared JS.
 - `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities.
 - HTTP smoke on the production build: `/` and `/api/health` return 200; the AI,
   import and push-subscribe routes return 401 without a session; push-notify
   returns 503 until its webhook secret is configured.
-- The signed-in Playwright suite passed 44/44 against a production build on
-  1 December with the hosted CAPTCHA temporarily disabled; CAPTCHA was restored
-  and rejects a password grant without a token. The loading, photo and send-guard
-  changes made on 2 December were verified by typecheck, lint, unit tests and the
-  production build, not by a new signed-in E2E run.
+- The full Playwright run on 2 December against the production build passed
+  31/44. Two public failures were test bugs (a duplicate sign-in link and a seeded
+  price) and were fixed; both specs now pass. The remaining 11 specs stop at
+  signup because the hosted CAPTCHA blocks headless auth. The last full signed-in
+  run was 44/44 on 1 December with CAPTCHA temporarily disabled; it was restored
+  and rejects a password grant without a token.
 - SQL read back from Supabase: `shared_plans.tags`, `shared_plans.view_count`,
   `bump_post_view()`, `pantry_items` and `grocery_checks`, each with row-level
   security policies for select, insert, update and delete. The 1 December

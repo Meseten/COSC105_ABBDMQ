@@ -173,6 +173,56 @@ export function normalizeName(value: string): string {
   return name;
 }
 
+const PRICE_MEMORY_KEY = "pantrypal.prices.v1";
+let priceMemory: Record<string, number> | null = null;
+
+function readPriceMemory(): Record<string, number> {
+  if (priceMemory) return priceMemory;
+  priceMemory = {};
+  if (typeof window === "undefined") return priceMemory;
+  try {
+    const raw = window.localStorage.getItem(PRICE_MEMORY_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (parsed && typeof parsed === "object") {
+      for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+          priceMemory[key] = Math.round(value);
+        }
+      }
+    }
+  } catch {
+    // A broken value must not stop pricing; the table still works.
+  }
+  return priceMemory;
+}
+
+/** A price the cook typed for this item and quantity, kept on this device. */
+function memoryKey(name: string, quantity: string): string {
+  return `${normalizeName(name)}|${quantity.trim().toLowerCase()}`;
+}
+
+/**
+ * Remembers a price the cook corrected at the market, so the next plan and
+ * the next repair use their number instead of the metro average.
+ */
+export function rememberPrice(name: string, quantity: string, cost: number): void {
+  if (!name.trim() || !Number.isFinite(cost) || cost <= 0) return;
+  const key = memoryKey(name, quantity);
+  const map = readPriceMemory();
+  map[key] = Math.round(cost);
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(PRICE_MEMORY_KEY, JSON.stringify(map));
+  } catch {
+    // Private mode or a full store: the in-memory copy still helps this page.
+  }
+}
+
+function rememberedPrice(name: string, quantity: string): number | null {
+  const value = readPriceMemory()[memoryKey(name, quantity)];
+  return typeof value === "number" && value > 0 ? value : null;
+}
+
 function lookup(name: string): PriceReference | null {
   const wanted = normalizeName(name);
   if (!wanted) return null;
@@ -218,6 +268,8 @@ export function parseQuantity(quantity: string): ParsedQuantity | null {
 
 /** Price one shopping-list line, using the quantity when it is readable. */
 export function estimateItemCost(name: string, quantity: string): number {
+  const remembered = rememberedPrice(name, quantity);
+  if (remembered !== null) return remembered;
   const ref = lookup(name);
   const parsed = parseQuantity(quantity);
   if (!ref) return UNKNOWN_ITEM_COST;

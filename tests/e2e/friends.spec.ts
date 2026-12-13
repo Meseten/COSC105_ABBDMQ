@@ -11,7 +11,10 @@ const STAMP = Date.now().toString(36);
 test("a guest gets the sign-in gate", async ({ page }) => {
   await page.goto("/friends");
   await expect(page.getByRole("heading", { name: "Meet your comares" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  // The header and the gate both offer sign-in; the gate is the one under test.
+  await expect(
+    page.locator("#pp-main").getByRole("link", { name: "Sign in" }),
+  ).toBeVisible();
   await expect(page.getByRole("tab")).toHaveCount(0);
 });
 

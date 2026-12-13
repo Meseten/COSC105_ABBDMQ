@@ -43,6 +43,9 @@ earlier ones exist.
 | 29 | `20261202_households.sql` | shared-pantry households, membership policies and create/join/leave functions |
 | 30 | `20261203_five_builds.sql` | pantry use-by/leftover columns and group-board note policy |
 | 31 | `20261204_household_admin.sql` | household remove/transfer functions and group-board invite bells |
+| 32 | `20261205_household_sharing.sql` | household plan reads and shared grocery ticks |
+| 33 | `20261206_group_editing.sql` | seated group-board editors may save the shared plan |
+| 34 | `20261207_plan_claims.sql` | shopping-line claims for group boards |
 
 ## Manual apply
 
@@ -56,8 +59,11 @@ earlier ones exist.
    changes browser-role privileges and is independent of the table order. Run
    `20261202_households.sql` before `20261203_five_builds.sql`; the later file
    adds pantry columns and a collaborator policy only. Run
-   `20261204_household_admin.sql` last; it adds household owner functions and a
-   notification trigger for group-board invites.
+   `20261204_household_admin.sql` next; it adds household owner functions and a
+   notification trigger for group-board invites. Then run
+   `20261205_household_sharing.sql` and `20261206_group_editing.sql`; they add
+   household plan reads, shared ticks and the group editor write policy. Run
+   `20261207_plan_claims.sql` last for the shopping-line claims.
 3. Read back the objects the file names: for example
    `select proname from pg_proc where proname in ('delete_my_account', 'enforce_write_cap');`
    and `select tgname from pg_trigger where tgname like 'write_cap_%';`.

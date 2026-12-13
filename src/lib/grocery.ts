@@ -31,19 +31,36 @@ function writeLocal(map: LocalMap): void {
   }
 }
 
+/** Household id for shared ticks, or null when this cook is alone. */
+async function householdScope(
+  sb: NonNullable<ReturnType<typeof db>>,
+  uid: string,
+): Promise<string | null> {
+  const { data } = await sb
+    .from("household_members")
+    .select("household_id")
+    .eq("user_id", uid)
+    .maybeSingle();
+  return data?.household_id ? String(data.household_id) : null;
+}
+
 export async function loadChecks(planId: string): Promise<string[]> {
   const uid = await getSignedInUserId();
   const sb = uid ? db() : null;
   if (!uid || !sb) return readLocal()[planId] ?? [];
   await flushSyncQueue();
-  const { data, error } = await sb
+  const hid = await householdScope(sb, uid);
+  const base = sb
     .from("grocery_checks")
     .select("item_name")
-    .eq("user_id", uid)
     .eq("plan_id", planId)
     .eq("checked", true);
+  const scoped = hid
+    ? base.or(`user_id.eq.${uid},household_id.eq.${hid}`)
+    : base.eq("user_id", uid);
+  const { data, error } = await scoped;
   if (error) return readLocal()[planId] ?? [];
-  const names = (data ?? []).map((r) => String(r.item_name));
+  const names = [...new Set((data ?? []).map((r) => String(r.item_name)))];
   const map = readLocal();
   map[planId] = names;
   writeLocal(map);
@@ -66,10 +83,12 @@ export async function setCheck(
   const uid = await getSignedInUserId();
   const sb = uid ? db() : null;
   if (!uid || !sb) return "local";
+  const hid = await householdScope(sb, uid);
   const result = checked
     ? await sb.from("grocery_checks").upsert(
         {
           user_id: uid,
+          household_id: hid,
           plan_id: planId,
           item_name: itemName,
           checked: true,
@@ -80,9 +99,9 @@ export async function setCheck(
     : await sb
         .from("grocery_checks")
         .delete()
-        .eq("user_id", uid)
         .eq("plan_id", planId)
-        .eq("item_name", itemName);
+        .eq("item_name", itemName)
+        .eq(hid ? "household_id" : "user_id", hid ?? uid);
   if (result.error) return queueSync("grocery-set", { planId, itemName, checked });
   return "synced";
 }
@@ -103,10 +122,12 @@ registerSyncExecutor(["grocery-set"], async (op) => {
   const planId = String(op.payload.planId);
   const itemName = String(op.payload.itemName);
   const checked = Boolean(op.payload.checked);
+  const hid = await householdScope(sb, uid);
   const result = checked
     ? await sb.from("grocery_checks").upsert(
         {
           user_id: uid,
+          household_id: hid,
           plan_id: planId,
           item_name: itemName,
           checked: true,
@@ -117,8 +138,8 @@ registerSyncExecutor(["grocery-set"], async (op) => {
     : await sb
         .from("grocery_checks")
         .delete()
-        .eq("user_id", uid)
         .eq("plan_id", planId)
-        .eq("item_name", itemName);
+        .eq("item_name", itemName)
+        .eq(hid ? "household_id" : "user_id", hid ?? uid);
   if (result.error) throw new Error(result.error.message);
 });

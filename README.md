@@ -76,13 +76,13 @@ Both captures come from the live app at [cocicoci.vercel.app](https://cocicoci.v
   basket. A plan whose list is empty says **nothing to buy** and shows the estimated
   value of the pantry stock it used, so ₱0 is explained rather than hidden.
 - Household mode, first slice: start a household in Settings or join with a
-  six-character invite code, and members share one pantry shelf. The owner can
-  remove a cook or hand over ownership before leaving. Plans, boards and grocery
-  ticks stay personal. Needs the household migrations applied.
+  six-character invite code, and members share one pantry shelf, each other's
+  saved plans and the grocery ticks for those plans. The owner can remove a cook or
+  hand over ownership before leaving. Needs the household migrations applied.
 - Group boards: on a post you own, search a cook by display name and seat them at the
-  board. Each seated cook gets a bell and can keep a private note for swaps and who
-  buys what. The plan body stays under the owner's edit. Needs the group-board
-  migrations applied.
+  board. Each seated cook gets a bell, can keep a private note, can edit a meal name
+  and description, and can claim a shopping line. Saves are last-write-wins. Needs
+  the group-board migrations applied.
 - Meal swap: open a saved plan and tap Swap on two meals to trade their days. The
   change is saved to the plan.
 - Leftovers and expiry: pantry rows can carry a use-by date; the shelf warns about

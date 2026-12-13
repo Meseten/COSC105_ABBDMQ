@@ -21,6 +21,7 @@ const COPY: Record<string, { body: string }> = {
   like: { body: "A cook tasted the heart on your board." },
   comment: { body: "A cook left a chika on your board." },
   save: { body: "A cook saved your board to try." },
+  board_invite: { body: "A cook seated you at a group board." },
 };
 
 function sameSecret(given: string): boolean {

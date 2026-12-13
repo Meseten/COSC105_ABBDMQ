@@ -58,6 +58,8 @@ export interface SavedPlan {
   id: string;
   title: string;
   createdAt: string;
+  /** Owner of a synced plan; absent on device-only plans. */
+  userId?: string;
   /** Pinned plans sit at the top of the kitchen board. */
   pinned?: boolean;
   plan: MealPlanResult;

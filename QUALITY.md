@@ -138,7 +138,11 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
   name a saved plan, leftovers are preferred for lunch in the planner prompt, an
   in-app nudge warns about food due within three days, and URL import has guard
   tests for private addresses, content type and size. The expiry nudge and the
-  planner rule were not checked against a live account or live AI output.
+  planner rule was checked with one live Gemini call: lunch came back as
+  "Leftover Chicken Adobo Fried Rice" and used the leftover row. The household
+  plan read, shared tick, group meal edit and shopping-claim paths were not run
+  against a live database yet. A real accessibility audit script is in
+  `ACCESSIBILITY-AUDIT.md`; the audit itself needs outside participants.
 - Browser evidence on 2 December: the full Playwright run passed 31/44 against the
   production build. Two public failures were fixed (the guest sign-in link locator and
   a seeded board price); the remaining 11 are signed-in specs stopped by CAPTCHA at

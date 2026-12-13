@@ -314,6 +314,105 @@ export async function sharePlan(
   return id;
 }
 
+/** A seated editor changes one meal on the shared board. Last save wins. */
+export async function updateSharedMeal(
+  planId: string,
+  day: number,
+  slot: "breakfast" | "lunch" | "dinner",
+  patch: { name: string; description: string },
+): Promise<MealPlanResult> {
+  const sb = db();
+  if (!sb) throw new Error("Storage not configured.");
+  const name = patch.name.trim().slice(0, 80);
+  if (name.length < 2) throw new Error("Give the meal a name.");
+  const description = patch.description.trim().slice(0, 500);
+  const { data, error } = await sb
+    .from("shared_plans")
+    .select("plan")
+    .eq("id", planId)
+    .maybeSingle();
+  if (error || !data?.plan) throw new Error(error?.message ?? "Could not read that board.");
+  const plan = data.plan as MealPlanResult;
+  const index = plan.mealPlan.findIndex((item) => item.day === day);
+  if (index < 0) throw new Error("That day is not on this plan.");
+  const next: MealPlanResult = {
+    ...plan,
+    mealPlan: plan.mealPlan.map((item, i) =>
+      i === index
+        ? {
+            ...item,
+            meals: {
+              ...item.meals,
+              [slot]: { ...item.meals[slot], name, description },
+            },
+          }
+        : item,
+    ),
+  };
+  const { error: writeError } = await sb
+    .from("shared_plans")
+    .update({ plan: next })
+    .eq("id", planId);
+  if (writeError) throw new Error(writeError.message);
+  return next;
+}
+
+export interface PlanClaim {
+  itemName: string;
+  userId: string;
+  name: string;
+}
+
+/** Shopping-line claims for one shared board, with cook names. */
+export async function loadPlanClaims(planId: string): Promise<PlanClaim[]> {
+  const sb = db();
+  if (!sb) return [];
+  const { data, error } = await sb
+    .from("plan_claims")
+    .select("item_name, user_id")
+    .eq("plan_id", planId);
+  if (error) throw new Error(error.message);
+  if (!data?.length) return [];
+  const ids = [...new Set(data.map((row) => String(row.user_id)))];
+  const { data: profiles } = await sb
+    .from("profiles")
+    .select("id, display_name")
+    .in("id", ids);
+  const names = new Map(
+    (profiles ?? []).map((p) => [String(p.id), String(p.display_name ?? "A cook")]),
+  );
+  return data.map((row) => ({
+    itemName: String(row.item_name),
+    userId: String(row.user_id),
+    name: names.get(String(row.user_id)) ?? "A cook",
+  }));
+}
+
+export async function claimShoppingItem(planId: string, itemName: string): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Sign in to claim a line.");
+  const { data } = await sb.auth.getUser();
+  const uid = data.user?.id ?? null;
+  if (!uid) throw new Error("Sign in to claim a line.");
+  const { error } = await sb.from("plan_claims").insert({
+    plan_id: planId,
+    item_name: itemName.trim().slice(0, 120),
+    user_id: uid,
+  });
+  if (error && error.code !== "23505") throw new Error(error.message);
+}
+
+export async function releaseShoppingItem(planId: string, itemName: string): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Storage not configured.");
+  const { error } = await sb
+    .from("plan_claims")
+    .delete()
+    .eq("plan_id", planId)
+    .eq("item_name", itemName);
+  if (error) throw new Error(error.message);
+}
+
 export interface PlanCollaborator {
   userId: string;
   name: string | null;

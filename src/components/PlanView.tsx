@@ -31,17 +31,49 @@ type SwapSpot = { day: number; slot: MealSlot; name: string };
 export default function PlanView({
   plan,
   onSwap,
+  onEditMeal,
 }: {
   plan: MealPlanResult;
   onSwap?: (
     a: { day: number; slot: MealSlot },
     b: { day: number; slot: MealSlot },
   ) => Promise<void>;
+  onEditMeal?: (
+    day: number,
+    slot: MealSlot,
+    patch: { name: string; description: string },
+  ) => Promise<void>;
 }) {
   const [openDay, setOpenDay] = useState(0);
   const [bought, setBought] = useState<Set<number>>(new Set());
   const [swapPick, setSwapPick] = useState<SwapSpot | null>(null);
   const [swapping, setSwapping] = useState(false);
+  const [editSpot, setEditSpot] = useState<SwapSpot | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [savingMeal, setSavingMeal] = useState(false);
+
+  const beginMealEdit = (spot: SwapSpot, description: string) => {
+    setEditSpot(spot);
+    setEditName(spot.name);
+    setEditDescription(description);
+  };
+
+  const saveMeal = async (day: number, slot: MealSlot) => {
+    if (!onEditMeal) return;
+    setSavingMeal(true);
+    try {
+      await onEditMeal(day, slot, {
+        name: editName,
+        description: editDescription,
+      });
+      setEditSpot(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save that meal.");
+    } finally {
+      setSavingMeal(false);
+    }
+  };
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const tapSwap = async (spot: SwapSpot) => {
@@ -181,6 +213,11 @@ export default function PlanView({
               : "Tap Swap on two meals to trade their days."}
           </p>
         )}
+        {onEditMeal && (
+          <p className="mb-4 text-xs text-mute">
+            Group editing is on. A save replaces the last saved meal.
+          </p>
+        )}
         <ul className="flex flex-col gap-5">
           {MEAL_SLOTS.map((slot) => {
             const meal = plan.mealPlan[openDay]?.meals?.[slot];
@@ -196,31 +233,99 @@ export default function PlanView({
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-sm font-bold text-sun-deep first-letter:uppercase">{slot}</p>
-                  {onSwap && (
-                    <button
-                      type="button"
-                      aria-pressed={picked}
-                      disabled={swapping}
-                      onClick={() =>
-                        void tapSwap({
-                          day: plan.mealPlan[openDay].day,
-                          slot,
-                          name: meal.name,
-                        })
-                      }
-                      className={`min-h-11 shrink-0 rounded-full px-4 text-xs font-bold transition-colors active:opacity-70 disabled:opacity-50 ${
-                        picked
-                          ? "bg-sun text-ink"
-                          : "bg-paper-deep text-mute hover:text-herb"
-                      }`}
-                    >
-                      {picked ? "Picked" : "Swap"}
-                    </button>
-                  )}
+                  <span className="flex shrink-0 gap-1">
+                    {onEditMeal && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          beginMealEdit(
+                            {
+                              day: plan.mealPlan[openDay].day,
+                              slot,
+                              name: meal.name,
+                            },
+                            meal.description,
+                          )
+                        }
+                        className="min-h-11 rounded-full bg-paper-deep px-4 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-herb"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    {onSwap && (
+                      <button
+                        type="button"
+                        aria-pressed={picked}
+                        disabled={swapping}
+                        onClick={() =>
+                          void tapSwap({
+                            day: plan.mealPlan[openDay].day,
+                            slot,
+                            name: meal.name,
+                          })
+                        }
+                        className={`min-h-11 rounded-full px-4 text-xs font-bold transition-colors active:opacity-70 disabled:opacity-50 ${
+                          picked
+                            ? "bg-sun text-ink"
+                            : "bg-paper-deep text-mute hover:text-herb"
+                        }`}
+                      >
+                        {picked ? "Picked" : "Swap"}
+                      </button>
+                    )}
+                  </span>
                 </div>
-                <h4 className="mt-1 font-display text-xl font-semibold">{meal.name}</h4>
-                {meal.description && (
-                  <p className="mt-1 text-base text-mute">{meal.description}</p>
+                {editSpot?.day === plan.mealPlan[openDay].day && editSpot?.slot === slot ? (
+                  <form
+                    className="mt-2 flex flex-col gap-2 rounded-sm bg-paper-deep p-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void saveMeal(plan.mealPlan[openDay].day, slot);
+                    }}
+                  >
+                    <label className="text-xs font-bold">
+                      Meal name
+                      <input
+                        value={editName}
+                        maxLength={80}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="mt-1 h-11 w-full px-3 text-base font-normal"
+                      />
+                    </label>
+                    <label className="text-xs font-bold">
+                      Short description
+                      <textarea
+                        value={editDescription}
+                        maxLength={500}
+                        rows={2}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                        className="mt-1 w-full px-3 py-2 text-base font-normal"
+                      />
+                    </label>
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={savingMeal}
+                        className="min-h-11 rounded-full bg-herb px-4 text-sm font-bold text-paper disabled:opacity-60"
+                      >
+                        {savingMeal ? "Saving..." : "Save meal"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditSpot(null)}
+                        className="min-h-11 rounded-full bg-card px-4 text-sm font-bold"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <h4 className="mt-1 font-display text-xl font-semibold">{meal.name}</h4>
+                    {meal.description && (
+                      <p className="mt-1 text-base text-mute">{meal.description}</p>
+                    )}
+                  </>
                 )}
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-bold text-sun-deep">
                   <span>

@@ -1,4 +1,4 @@
-# coci: features 16-92
+# coci: features 16-97
 
 Each item is backed by real code and a check. Status marks what is verified.
 
@@ -77,6 +77,11 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 90 | Expiry reminder | app shell | in-app nudge for food due in 3 days, hide for a day | done; push still needs the webhook setup |
 | 91 | Grocery trip tied to a saved plan | `/saved` Grocery trips | `grocery_trips.plan_id` set from a plan picker and shown in the list | done |
 | 92 | URL import guard tests | unit tests | private and metadata addresses, content type, declared size and text extraction | partial; redirect loop not mocked |
+| 93 | Household plans and ticks | `/saved`, meal plans | `meal_plans.household_id`, household read policy, shared `grocery_checks` | code complete; migration must be applied |
+| 94 | Group-board meal editing | `/community/[id]` | seated editors edit a meal name and description in the shared plan | code complete; last-write-wins; migration must be applied |
+| 95 | Shopping-line claims | `/community/[id]` | `plan_claims` table with owner/editor policies and claim controls | code complete; migration must be applied |
+| 96 | Live leftover prompt check | planner prompt | live Gemini call returned lunch "Leftover Chicken Adobo Fried Rice" using the leftover row | done |
+| 97 | Accessibility audit script | `ACCESSIBILITY-AUDIT.md` | 3 to 5 person task script, severity and pass rule | script ready; real audit still external |
 | 83 | Meal swap on a saved plan | `/saved` PlanView | `swapMeals()` trades two day/slot meals and persists the edited plan to `meal_plans` | done |
 | 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | code complete; migration must be applied |
 | 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; live Allrecipes page read, loopback and link-local addresses blocked. The AI extraction call was not run live |

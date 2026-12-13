@@ -413,6 +413,8 @@ function ToTryShelf() {
 export default function SavedPage() {
   const session = useSession();
   const signedIn = session !== undefined && session !== null && !session.user.is_anonymous;
+  const myId = signedIn ? session?.user.id ?? null : null;
+  const isMine = (saved: SavedPlan) => !saved.userId || saved.userId === myId;
   const [plans, setPlans] = useState<SavedPlan[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
@@ -490,6 +492,7 @@ export default function SavedPage() {
   };
 
   const togglePin = async (saved: SavedPlan) => {
+    if (!isMine(saved)) return;
     const next = !saved.pinned;
     setPlans((cur) =>
       cur
@@ -680,6 +683,7 @@ export default function SavedPage() {
                       >
                         Export
                       </button>
+                      {isMine(saved) && (
                       <button
                         type="button"
                         onClick={() => {
@@ -708,8 +712,10 @@ export default function SavedPage() {
                       >
                         Delete
                       </button>
+                      )}
                     </div>
                   </div>
+                  {isMine(saved) && (
                   <button
                     type="button"
                     aria-pressed={Boolean(saved.pinned)}
@@ -726,6 +732,7 @@ export default function SavedPage() {
                       {...(saved.pinned ? { fill: "currentColor" } : {})}
                     />
                   </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -797,7 +804,10 @@ export default function SavedPage() {
               </div>
             </div>
             {view === "days" ? (
-              <PlanView plan={open.plan} onSwap={swapPlanMeals} />
+              <PlanView
+                plan={open.plan}
+                {...(isMine(open) ? { onSwap: swapPlanMeals } : {})}
+              />
             ) : (
               <WeekGrid plan={open.plan} />
             )}

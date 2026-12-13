@@ -185,7 +185,21 @@ interface RemotePlanRow {
   title: string;
   created_at?: string;
   pinned?: boolean;
+  user_id?: string;
   data?: { generatedAt?: string };
+}
+
+/** The household shelf for this cook, or null when there is no household. */
+async function householdScope(
+  sb: NonNullable<ReturnType<typeof db>>,
+  userId: string,
+): Promise<string | null> {
+  const { data } = await sb
+    .from("household_members")
+    .select("household_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  return data?.household_id ? String(data.household_id) : null;
 }
 
 /** Signed-in kitchen: pinned plans float to the top, then newest first. */
@@ -195,12 +209,16 @@ export async function loadPlans(): Promise<SavedPlan[]> {
   if (!userId || !sb) return getLocalPlans();
 
   await flushSyncQueue();
-  const { data, error } = await sb
+  const householdId = await householdScope(sb, userId);
+  const base = sb
     .from("meal_plans")
-    .select("id, title, created_at, data, pinned")
-    .eq("user_id", userId)
+    .select("id, title, created_at, data, pinned, user_id")
     .order("created_at", { ascending: false })
     .limit(100);
+  const scoped = householdId
+    ? base.or(`user_id.eq.${userId},household_id.eq.${householdId}`)
+    : base.eq("user_id", userId);
+  const { data, error } = await scoped;
 
   // The device copy is a cache for offline reads, never a second source of truth.
   if (error || !Array.isArray(data)) return getLocalPlans();
@@ -210,6 +228,7 @@ export async function loadPlans(): Promise<SavedPlan[]> {
     title: String(r.title ?? "Plan"),
     createdAt: String(r.created_at ?? r.data?.generatedAt ?? ""),
     pinned: Boolean((r as { pinned?: boolean }).pinned),
+    userId: r.user_id ? String(r.user_id) : undefined,
     plan: r.data as MealPlanResult,
   }));
   const { plans: repaired, changed } = repairSavedPlans(remote);
@@ -252,9 +271,11 @@ export async function savePlan(
     return { ...saved, syncStatus: "local" };
   }
 
+  const householdId = await householdScope(sb, userId);
   const { error } = await sb.from("meal_plans").insert({
     id: saved.id,
     user_id: userId,
+    household_id: householdId,
     title: saved.title,
     data: {
       ...plan,
@@ -408,6 +429,7 @@ registerSyncExecutor(
       const { error } = await sb.from("meal_plans").insert({
         id: saved.id,
         user_id: userId,
+        household_id: await householdScope(sb, userId),
         title: saved.title,
         data: { ...saved.plan, request: saved.plan.request },
       });

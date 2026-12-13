@@ -15,15 +15,20 @@ import { archivePlanToKitchen } from "@/lib/kitchen-sync";
 import {
   bumpPostView,
   deleteSharedPlan,
+  claimShoppingItem,
   findCooks,
   inviteCollaborator,
   loadCollaborators,
+  loadPlanClaims,
+  releaseShoppingItem,
   loadOnePublicPlan,
   removeCollaborator,
   saveCollaboratorNote,
   toggleLike,
+  updateSharedMeal,
   updateSharedPlan,
   type CookHit,
+  type PlanClaim,
   type PlanCollaborator,
   type PublicPlan,
 } from "@/lib/community";
@@ -61,6 +66,7 @@ export default function SharedPlanPage() {
   const [savingNote, setSavingNote] = useState(false);
   const [seatsLoading, setSeatsLoading] = useState(false);
   const [seatsError, setSeatsError] = useState<string | null>(null);
+  const [claims, setClaims] = useState<PlanClaim[]>([]);
 
   useEffect(() => {
     if (session === undefined || !id) return;
@@ -157,6 +163,43 @@ export default function SharedPlanPage() {
     }
   };
 
+  useEffect(() => {
+    if (!planId || !userId) return;
+    let alive = true;
+    void loadPlanClaims(planId)
+      .then((rows) => {
+        if (alive) setClaims(rows);
+      })
+      .catch(() => {
+        if (alive) setClaims([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [planId, userId]);
+
+  const claimLine = async (itemName: string) => {
+    if (!plan) return;
+    try {
+      await claimShoppingItem(plan.id, itemName);
+      setClaims(await loadPlanClaims(plan.id));
+      toast.success("Line claimed.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not claim that line.");
+    }
+  };
+
+  const releaseLine = async (itemName: string) => {
+    if (!plan) return;
+    try {
+      await releaseShoppingItem(plan.id, itemName);
+      setClaims(await loadPlanClaims(plan.id));
+      toast.success("Line released.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not release that line.");
+    }
+  };
+
   const mine = collaborators?.find((row) => row.userId === userId) ?? null;
   const seatedIds = new Set((collaborators ?? []).map((row) => row.userId));
   const inviteHits = (cookHits ?? []).filter((hit) => hit.id !== plan?.user_id);
@@ -180,6 +223,20 @@ export default function SharedPlanPage() {
   };
 
   const router = useRouter();
+
+  const editSharedMeal = async (
+    day: number,
+    slot: "breakfast" | "lunch" | "dinner",
+    patch: { name: string; description: string },
+  ) => {
+    if (!plan) return;
+    const next = await updateSharedMeal(plan.id, day, slot, patch);
+    setPlan({ ...plan, plan: next });
+    toast.success("Meal saved on the shared board.");
+  };
+
+  const canEditPlan =
+    Boolean(plan) && (userId === plan?.user_id || mine?.role === "editor");
 
   const like = async () => {
     if (!plan) return;
@@ -551,8 +608,66 @@ export default function SharedPlanPage() {
               </section>
             )}
 
+            {canEditPlan && plan.plan.shoppingList.length > 0 && (
+              <section
+                className="mt-6 border-t border-line pt-4"
+                aria-label="Who buys what"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="font-display text-xl font-semibold">Who buys what</h2>
+                  <span className="text-xs text-mute">{claims.length} claimed</span>
+                </div>
+                <p className="mt-1 text-xs text-mute">
+                  Claim a market line so two cooks do not buy the same thing. The plan
+                  owner can release any claim.
+                </p>
+                <ul className="mt-3 divide-y divide-line border-t border-line">
+                  {plan.plan.shoppingList.map((item) => {
+                    const claim = claims.find((row) => row.itemName === item.itemName);
+                    const canRelease =
+                      claim && (claim.userId === userId || plan.user_id === userId);
+                    return (
+                      <li
+                        key={item.itemName}
+                        className="flex flex-wrap items-center gap-2 py-2"
+                      >
+                        <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                          {item.itemName}
+                        </span>
+                        {claim ? (
+                          <>
+                            <span className="text-xs text-mute">{claim.name}</span>
+                            {canRelease && (
+                              <button
+                                type="button"
+                                onClick={() => void releaseLine(item.itemName)}
+                                className="min-h-11 rounded-full border border-line px-4 text-xs font-bold text-mute active:opacity-70"
+                              >
+                                Release
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => void claimLine(item.itemName)}
+                            className="min-h-11 rounded-full bg-paper-deep px-4 text-xs font-bold text-ink-soft active:opacity-70"
+                          >
+                            I will buy this
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
             <div className="mt-6">
-              <PlanView plan={plan.plan} />
+              <PlanView
+                plan={plan.plan}
+                {...(canEditPlan ? { onEditMeal: editSharedMeal } : {})}
+              />
             </div>
 
             <PostComments postId={plan.id} />

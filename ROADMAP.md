@@ -98,13 +98,13 @@ not started.
 
 | Gap | Why it matters | Idea |
 |---|---|---|
-| Group board co-editing | Seated cooks can read and note, but only the owner edits the plan body | Add editor writes to `shared_plans` with an audit trail, or let editors edit meal slots |
-| Household plans and ticks | Only the pantry is shared | Add `household_id` to plans and grocery checks with member-scoped policies and clear "shared" labels |
+| Group board co-editing | Seated cooks can read and note, but only the owner edits the plan body | Editors can now edit a meal name and description in the shared plan. Saves are last-write-wins and the UI says so | done in code; migration must be applied. No version history yet |
+| Household plans and ticks | Only the pantry is shared | Plans now carry `household_id`; members read shared plans and share grocery ticks. The owner still edits and deletes a plan | done in code; migration must be applied |
 | Weekly budget baseline | The recap compares actual spend with the all-plan estimate | A weekly budget field is stored on the device and shows left or over for the current week | done |
 | Leftover-to-plan loop | Leftovers sit on the pantry shelf without a meal suggestion | The planner prompt now uses `Leftover:` rows in lunch before planning a new lunch dish | done |
 | Expiry reminders | A use-by date only warns when the pantry page is open | An in-app nudge now appears above the tab bar when food is due in 3 days, with a one-day hide. Push still needs the webhook setup | partial |
 | Imported recipe photo | URL import saves text only | Fetch the page image through the same guarded path, strip metadata, store it |
-| Structured group jobs | "Who buys what" is a free note | Add a per-cook claim on shopping lines, with a small `plan_claims` table |
+| Structured group jobs | "Who buys what" is a free note | `plan_claims` stores one claim per shopping line; the board shows the cook and a release control | done in code; migration must be applied |
 | Grocery trip per plan | `grocery_trips.plan_id` exists but the form never sets it | The trip form now picks a saved plan and the list shows its title | done |
 | Accessibility audit | Screen-reader and switch use are untested | Recruit 3 to 5 students, write a short task script, record findings |
 | Error monitoring | Vercel logs are the only record | Add Sentry or a small client error dashboard |

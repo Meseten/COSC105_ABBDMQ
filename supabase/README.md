@@ -66,9 +66,10 @@ earlier ones exist.
 
 The live project `jieisfwphaiwcdclcrtw` has all files through
 `20261201_revoke_destructive_grants.sql` applied as of 1 December 2026. The
-three follow-up migrations were applied and read back in this session: the
-`shared_plans_read` and `plan_likes_read` policies, the four indexes, the new
-`delete_my_account()` definition and the destructive-grant revoke are live.
+three follow-up files, `20261202_households.sql`, `20261203_five_builds.sql`
+and `20261204_household_admin.sql`, are **not applied yet**. Until they are,
+households, group-board seats and notes, and pantry use-by fields stay off.
+Apply them in that order with the steps above.
 
 ## CLI option
 

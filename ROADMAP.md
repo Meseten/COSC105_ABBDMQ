@@ -38,7 +38,7 @@ not started.
 | Cook Mode | Cooking with wet hands needs one step per screen, big type, screen kept awake | Full-screen meal view with Wake Lock, keyboard arrows, pantry deduction | done |
 | Cooked-this pantry deduction | The pantry feeds the planner but never shrinks | "I cooked this" removes matched pantry rows | done |
 | Budget actuals | The budget is an estimate with no feedback loop | `grocery_trips` table and a trip recorder comparing actual vs estimate | done |
-| Recipe import from a link | Cooks already have recipes elsewhere | Paste the recipe text (and optional link note), LLM extraction into `personal_recipes` through the same gate. The server never fetches the URL (SSRF). | done |
+| Recipe import from a link | Cooks already have recipes elsewhere | Guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then LLM extraction into `personal_recipes`. Pasted text still works. | done; live Allrecipes page read, loopback and link-local addresses blocked. The AI extraction step was not run live |
 | Barcode pantry entry | Typing 30 ingredients is the slowest part of setup | A scanner needs a food lookup service; raw codes are not ingredient names | not planned for v1 (PRD non-goal) |
 | Collections on the shelf | Saved boards are one flat list | Private named shelves on the saved-boards page, backed by `board_collections` + items | done |
 | Comment likes and mentions | Replies exist, approval signals do not | `comment_likes` table, trigger-owned counts, heart button, `@name` bell resolution | done |
@@ -75,11 +75,51 @@ not started.
 | Error capture | Route failures log structured JSON through `onRequestError`; `global-error.tsx` posts bounded client crashes to `/api/client-error`. Vercel logs are the backend; Sentry can be added later. | done |
 | Account erasure | Security-definer `delete_my_account()` removes every user-owned row, including explicit block and follow-request deletes, then the auth user; Settings exposes the confirmed action under RA 10173. | done |
 | Community write caps | Before-insert triggers cap posts, comments and likes per account per 24 hours. | done |
-| Unit tests | Vitest covers `parsePlanResult`, `repairPlan`, `photoProblem`, the AI input validator and the password policy (34 tests in 6 files); `npm run test:unit` runs in CI. | done |
-| Migration drift | `supabase/README.md` lists order, manual apply steps and drift queries; all 28 files are applied to the live project. | done |
+| Unit tests | Vitest covers `parsePlanResult`, `repairPlan`, `photoProblem`, the AI input validator, the password policy, the avoid-list matcher and URL text extraction (40 tests in 8 files); `npm run test:unit` runs in CI. | done |
+| Migration drift | `supabase/README.md` lists order, manual apply steps and drift queries. Files through `20261201_revoke_destructive_grants.sql` are applied to the live project; `20261202` to `20261204` are still pending. | must do before release |
 | Dependabot | Weekly grouped npm updates for Next/React and Supabase. | done |
 | Accessibility audit with assistive-tech users | Cannot be performed from a coding session; needs real participants and a script. | external, pending |
 | WAF | Evaluated for a student PWA on Vercel + Supabase. Vercel's edge already absorbs basic floods; the app's own per-account quota and RLS do the rest. A paid WAF adds cost without a concrete threat model here. | evaluated, not adopted |
+
+## Open gaps (13 December 2026)
+
+### Must do before release
+
+| Gap | Why it matters | Next step |
+|---|---|---|
+| Apply migrations 29 to 31 | Households, group-board seats and pantry use-by fields stay off without them | Run `20261202_households.sql`, `20261203_five_builds.sql`, then `20261204_household_admin.sql` in the Supabase SQL editor |
+| Signed-in browser pass | The new household, group-board, swap and leftover paths have no live click-through | Use a CAPTCHA test key or a human signup, then run the signed-in Playwright specs |
+| Push delivery setup | VAPID keys exist, but `.env.local` has no `SUPABASE_SERVICE_ROLE_KEY` or `PUSH_WEBHOOK_SECRET`, and no Supabase database webhook is set | Add both server secrets, create the notification webhook, allow the endpoint |
+| Production environment | Site URL, OAuth redirect allowlist, SMTP and hosted CAPTCHA must match the deploy domain | Check README deployment notes and Supabase Authentication settings |
+| Leaked-password protection | The app enforces its own floor, but the Supabase HaveIBeenPwned toggle is off | Turn it on in the Supabase dashboard (Pro plan) |
+| Native Tagalog review | Shell labels exist, kitchen copy is still machine-translated | Have a native speaker review `src/lib/i18n.ts` kitchen strings |
+
+### Should do next
+
+| Gap | Why it matters | Idea |
+|---|---|---|
+| Group board co-editing | Seated cooks can read and note, but only the owner edits the plan body | Add editor writes to `shared_plans` with an audit trail, or let editors edit meal slots |
+| Household plans and ticks | Only the pantry is shared | Add `household_id` to plans and grocery checks with member-scoped policies and clear "shared" labels |
+| Weekly budget baseline | The recap compares actual spend with the all-plan estimate | Add a weekly budget field, or divide the plan estimate by its days, then compare like with like |
+| Leftover-to-plan loop | Leftovers sit on the pantry shelf without a meal suggestion | Let the planner treat `is_leftover` rows as a lunch slot first |
+| Expiry reminders | A use-by date only warns when the pantry page is open | Send a bell or push when an item is 2 days from its date |
+| Imported recipe photo | URL import saves text only | Fetch the page image through the same guarded path, strip metadata, store it |
+| Structured group jobs | "Who buys what" is a free note | Add a per-cook claim on shopping lines, with a small `plan_claims` table |
+| Grocery trip per plan | `grocery_trips.plan_id` exists but the form never sets it | Pick a saved plan when recording a trip and compare that plan's estimate |
+| Accessibility audit | Screen-reader and switch use are untested | Recruit 3 to 5 students, write a short task script, record findings |
+| Error monitoring | Vercel logs are the only record | Add Sentry or a small client error dashboard |
+| URL import tests | Only the HTML-to-text helper has unit tests | Mock the HTTP layer and test redirect, private-address, size and content-type cases |
+
+### Brainstorms
+
+- Household activity feed: who added, cooked or used up what.
+- Meal swap suggestions: trade meals so the pantry covers more of the week.
+- Repeat shop list: turn last week's trips into a reusable template.
+- Group board chat dedicated to one plan, separate from the main chika room.
+- Pantry barcode entry, only if a real food lookup source appears (still a v1 non-goal).
+- Share a household invite as a QR code or link, not only a six-character code.
+- Plan templates per household ("exam week", "Sunday prep").
+- Weekly recap image for sharing.
 
 ## Deliberately not planned
 

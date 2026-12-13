@@ -74,7 +74,7 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 87 | Household owner tools | Settings Household card | `remove_household_member()` and `transfer_household_ownership()` | code complete; migration must be applied |
 | 83 | Meal swap on a saved plan | `/saved` PlanView | `swapMeals()` trades two day/slot meals and persists the edited plan to `meal_plans` | done |
 | 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | code complete; migration must be applied |
-| 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; a live third-party page was not fetched in this pass |
+| 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; live Allrecipes page read, loopback and link-local addresses blocked. The AI extraction call was not run live |
 | 86 | Weekly actual-spend recap | `/saved` Grocery trips | `grocery_trips` Monday-to-Sunday total, trip count, top stops and change from last week; all-plan estimate labelled separately | done |
 
 ## Checks run

@@ -131,7 +131,9 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
   separately. Household owners can remove a cook or hand over ownership, and a
   group-board invite writes a bell. The database paths need the household and
   five-build migrations applied before use. Recipe import now pins the socket to
-  the checked DNS address, closing the rebinding window.
+  the checked DNS address, closing the rebinding window. A live read of an
+  Allrecipes page returned 12,000 characters of text, while a loopback URL and a
+  link-local cloud metadata URL were both refused before any request.
 - Browser evidence on 2 December: the full Playwright run passed 31/44 against the
   production build. Two public failures were fixed (the guest sign-in link locator and
   a seeded board price); the remaining 11 are signed-in specs stopped by CAPTCHA at

@@ -370,27 +370,27 @@ export default function PantryPage() {
                             value={editName}
                             maxLength={60}
                             onChange={(e) => setEditName(e.target.value)}
-                            className="h-10 px-3 text-sm"
+                            className="h-11 px-3 text-sm"
                           />
                           <input
                             aria-label="How much"
                             value={editQuantity}
                             maxLength={30}
                             onChange={(e) => setEditQuantity(e.target.value)}
-                            className="h-10 px-3 text-sm"
+                            className="h-11 px-3 text-sm"
                           />
                           <input
                             aria-label="Use by"
                             type="date"
                             value={editExpires}
                             onChange={(e) => setEditExpires(e.target.value)}
-                            className="h-10 px-2 text-sm"
+                            className="h-11 px-2 text-sm"
                           />
                           <select
                             aria-label="Kind"
                             value={editCategory}
                             onChange={(e) => setEditCategory(e.target.value)}
-                            className="h-10 px-2 text-sm"
+                            className="h-11 px-2 text-sm"
                           >
                             {PANTRY_CATEGORIES.map((c) => (
                               <option key={c} value={c}>
@@ -401,14 +401,14 @@ export default function PantryPage() {
                           <div className="flex gap-1">
                             <button
                               type="submit"
-                              className="min-h-10 rounded-full bg-herb px-4 text-sm font-bold text-paper"
+                              className="min-h-11 rounded-full bg-herb px-4 text-sm font-bold text-paper"
                             >
                               Save
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditId(null)}
-                              className="min-h-10 rounded-full bg-paper-deep px-3 text-sm font-bold"
+                              className="min-h-11 rounded-full bg-paper-deep px-3 text-sm font-bold"
                             >
                               Cancel
                             </button>

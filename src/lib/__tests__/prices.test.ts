@@ -160,7 +160,7 @@ describe("repairPlan", () => {
       financialSummary: {
         totalEstimatedCost: 54,
         currency: "PHP",
-        budgetStatus: "Estimate only — no budget set",
+        budgetStatus: "Estimate only. No budget set",
       },
     });
     expect(repairPlan(clean).changed).toBe(false);

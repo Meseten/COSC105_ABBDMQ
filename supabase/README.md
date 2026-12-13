@@ -42,6 +42,7 @@ earlier ones exist.
 | 28 | `20261201_revoke_destructive_grants.sql` | remove `TRUNCATE`, `REFERENCES` and `TRIGGER` from browser roles |
 | 29 | `20261202_households.sql` | shared-pantry households, membership policies and create/join/leave functions |
 | 30 | `20261203_five_builds.sql` | pantry use-by/leftover columns and group-board note policy |
+| 31 | `20261204_household_admin.sql` | household remove/transfer functions and group-board invite bells |
 
 ## Manual apply
 
@@ -54,7 +55,9 @@ earlier ones exist.
    `20261201_revoke_destructive_grants.sql` after the coverage file; it only
    changes browser-role privileges and is independent of the table order. Run
    `20261202_households.sql` before `20261203_five_builds.sql`; the later file
-   adds pantry columns and a collaborator policy only.
+   adds pantry columns and a collaborator policy only. Run
+   `20261204_household_admin.sql` last; it adds household owner functions and a
+   notification trigger for group-board invites.
 3. Read back the objects the file names: for example
    `select proname from pg_proc where proname in ('delete_my_account', 'enforce_write_cap');`
    and `select tgname from pg_trigger where tgname like 'write_cap_%';`.

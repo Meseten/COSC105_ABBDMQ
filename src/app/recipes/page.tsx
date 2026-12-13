@@ -457,7 +457,7 @@ export default function RecipesPage() {
                   setOnlyFavorites(false);
                   window.history.replaceState(null, "", "/recipes");
                 }}
-                className={`min-h-9 rounded-full px-4 text-sm font-bold transition-colors active:opacity-70 ${
+                className={`min-h-11 rounded-full px-4 text-sm font-bold transition-colors active:opacity-70 ${
                   !onlyFavorites
                     ? "bg-herb text-paper"
                     : "bg-paper-deep text-ink-soft hover:text-herb"
@@ -472,7 +472,7 @@ export default function RecipesPage() {
                   setOnlyFavorites(true);
                   window.history.replaceState(null, "", "/recipes?favorites=1");
                 }}
-                className={`inline-flex min-h-9 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors active:opacity-70 ${
+                className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors active:opacity-70 ${
                   onlyFavorites
                     ? "bg-sun text-paper"
                     : "bg-paper-deep text-ink-soft hover:text-sun-deep"
@@ -504,7 +504,7 @@ export default function RecipesPage() {
                 </p>
               </div>
             ) : shown.length === 0 && onlyFavorites ? (
-              <p className="py-8 text-sm text-mute">No favorites yet — tap the heart on a recipe.</p>
+              <p className="py-8 text-sm text-mute">No favorites yet. Tap the heart on a recipe.</p>
             ) : shown.length === 0 && query.trim() ? (
               <p className="py-8 text-sm text-mute">Nothing matches “{query}”.</p>
             ) : shown.length === 0 ? (
@@ -541,7 +541,7 @@ export default function RecipesPage() {
                             r.favorite ? `Unfavorite ${r.title}` : `Favorite ${r.title}`
                           }
                           onClick={() => void toggleFavorite(r)}
-                          className={`flex size-8 shrink-0 items-center justify-center rounded-full transition-colors active:opacity-70 ${
+                          className={`flex size-11 shrink-0 items-center justify-center rounded-full transition-colors active:opacity-70 ${
                             r.favorite ? "bg-sun text-paper" : "text-mute hover:text-sun-deep"
                           }`}
                         >
@@ -577,7 +577,7 @@ export default function RecipesPage() {
                         type="button"
                         onClick={() => void remove(r)}
                         aria-label={`Remove ${r.title}`}
-                        className="mt-1 inline-flex min-h-8 items-center gap-1 rounded-full px-2 text-xs font-bold text-brake transition-colors active:bg-paper-deep"
+                        className="mt-1 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-xs font-bold text-brake transition-colors active:bg-paper-deep"
                       >
                         <Trash2 className="size-3.5" aria-hidden="true" />
                         Remove

@@ -70,11 +70,12 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 79 | Keep a set budget inside the plan prompt | `/api/plan` prompt | System instruction requires cheaper substitutes and forbids invented lower prices; the summary still shows any overage | done |
 | 80 | Harden two public E2E checks | `tests/e2e` | Guest gate scopes its sign-in link; board detail asserts the price label instead of a seeded number | done |
 | 81 | Household mode: one shared pantry shelf | Settings Household card, `/pantry` | `20261202_households.sql`: households, membership, invite codes, create/join/leave functions, household-scoped pantry RLS; pantry reads and writes use the shared shelf | code complete; migration must be applied before use. Plans stay personal |
-| 82 | Group boards: seat cooks and keep per-cook notes | `/community/[id]` | `plan_collaborators` with owner invites, member notes, new note-update policy and `plan_collaborator_count()` | code complete; migration must be applied. The plan body stays owner-edited |
+| 82 | Group boards: seat cooks, notes and an invite bell | `/community/[id]`, bell | `plan_collaborators` with owner invites, member notes, note-update policy and a notification trigger | code complete; migrations must be applied. The plan body stays owner-edited |
+| 87 | Household owner tools | Settings Household card | `remove_household_member()` and `transfer_household_ownership()` | code complete; migration must be applied |
 | 83 | Meal swap on a saved plan | `/saved` PlanView | `swapMeals()` trades two day/slot meals and persists the edited plan to `meal_plans` | done |
 | 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | code complete; migration must be applied |
-| 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; a live third-party page was not fetched in this pass |
-| 86 | Weekly actual-spend recap | `/saved` Grocery trips | `grocery_trips` Monday-to-Sunday total, trip count, top stops and change from last week | done |
+| 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; a live third-party page was not fetched in this pass |
+| 86 | Weekly actual-spend recap | `/saved` Grocery trips | `grocery_trips` Monday-to-Sunday total, trip count, top stops and change from last week; all-plan estimate labelled separately | done |
 
 ## Checks run
 

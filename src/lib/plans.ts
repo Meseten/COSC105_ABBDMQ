@@ -471,7 +471,7 @@ export function planToText(saved: SavedPlan): string {
   if (plan.shoppingList.length) {
     lines.push("Shopping list");
     for (const item of plan.shoppingList) {
-      lines.push(`  [ ] ${item.itemName} (${item.quantity}) — ~${item.estimatedCost}`);
+      lines.push(`  [ ] ${item.itemName} (${item.quantity}) - ~${item.estimatedCost}`);
     }
     lines.push("");
   }

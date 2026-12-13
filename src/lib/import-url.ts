@@ -1,11 +1,15 @@
 /**
  * Reads a recipe page into plain text for the AI extractor.
  *
- * This is server-only. It never trusts the link: only http(s), no credentials
- * or odd ports, every resolved address checked against private ranges, manual
- * redirects checked again, an 8 second budget and a 1.5 MB body ceiling.
+ * This is server-only. The link is never trusted: only http(s), no credentials
+ * or odd ports, every resolved address checked against private ranges, and the
+ * socket pinned to the checked address so a second DNS answer cannot redirect
+ * the fetch inward. Redirects repeat every check, with an 8 second budget and
+ * a 1.5 MB body ceiling.
  */
 import { lookup } from "node:dns/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 
 const MAX_BYTES = 1_500_000;
@@ -47,7 +51,9 @@ function blockedAddress(ip: string): boolean {
   );
 }
 
-async function safeUrl(raw: string): Promise<URL> {
+type Target = { url: URL; address: string };
+
+async function safeUrl(raw: string): Promise<Target> {
   const url = new URL(raw);
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error("Only http and https recipe links work.");
@@ -74,7 +80,7 @@ async function safeUrl(raw: string): Promise<URL> {
   if (addresses.length === 0 || addresses.some((a) => blockedAddress(a.address))) {
     throw new Error("That link points inside a private network.");
   }
-  return url;
+  return { url, address: addresses[0].address };
 }
 
 function decodeEntities(text: string): string {
@@ -116,62 +122,96 @@ export function htmlToText(html: string): string {
     .slice(0, MAX_TEXT);
 }
 
-async function readLimited(response: Response): Promise<string> {
-  const type = (response.headers.get("content-type") ?? "").toLowerCase();
-  if (
-    !type.includes("text/html") &&
-    !type.includes("application/xhtml") &&
-    !type.includes("text/plain")
-  ) {
-    throw new Error("That link is not a recipe page coci can read.");
-  }
-  const declared = Number(response.headers.get("content-length") ?? 0);
-  if (declared > MAX_BYTES) throw new Error("That page is too large to read.");
-  if (!response.body) throw new Error("That page returned no text.");
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BYTES) {
-      await reader.cancel();
-      throw new Error("That page is too large to read.");
-    }
-    chunks.push(value);
-  }
-  const merged = new Uint8Array(total);
-  let at = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8").decode(merged);
+type Page = {
+  status: number;
+  location: string | null;
+  type: string;
+  body: string;
+};
+
+/** One GET to the pinned address, with the real host kept in Host and SNI. */
+function requestPage(url: URL, address: string): Promise<Page> {
+  return new Promise((resolve, reject) => {
+    const secure = url.protocol === "https:";
+    const options = {
+      hostname: address,
+      family: isIP(address) === 6 ? 6 : 4,
+      port: url.port || (secure ? 443 : 80),
+      path: `${url.pathname}${url.search}`,
+      method: "GET",
+      headers: {
+        host: url.hostname,
+        "user-agent": "coci-recipe-importer/1.0 (+https://coci.app)",
+        accept: "text/html,application/xhtml+xml,text/plain;q=0.9",
+      },
+      timeout: 8_000,
+      ...(secure ? { servername: url.hostname } : {}),
+    };
+    const req = (secure ? httpsRequest : httpRequest)(options, (res) => {
+      const status = res.statusCode ?? 0;
+      const type = String(res.headers["content-type"] ?? "").toLowerCase();
+      const location = res.headers.location ? String(res.headers.location) : null;
+      if (status >= 300 && status < 400) {
+        res.resume();
+        resolve({ status, location, type, body: "" });
+        return;
+      }
+      const declared = Number(res.headers["content-length"] ?? 0);
+      if (declared > MAX_BYTES) {
+        res.resume();
+        reject(new Error("That page is too large to read."));
+        return;
+      }
+      if (
+        !type.includes("text/html") &&
+        !type.includes("application/xhtml") &&
+        !type.includes("text/plain")
+      ) {
+        res.resume();
+        reject(new Error("That link is not a recipe page coci can read."));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let total = 0;
+      res.on("data", (chunk: Buffer) => {
+        total += chunk.length;
+        if (total > MAX_BYTES) {
+          req.destroy(new Error("That page is too large to read."));
+          return;
+        }
+        chunks.push(chunk);
+      });
+      res.on("end", () => {
+        if (status < 200 || status >= 300) {
+          reject(new Error(`That recipe page answered ${status}.`));
+          return;
+        }
+        resolve({
+          status,
+          location,
+          type,
+          body: Buffer.concat(chunks).toString("utf8"),
+        });
+      });
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("That recipe page took too long.")));
+    req.on("error", reject);
+    req.end();
+  });
 }
 
 /** Fetches a public recipe URL and returns up to 12,000 characters of text. */
 export async function fetchRecipeText(raw: string): Promise<string> {
-  let url = await safeUrl(raw);
+  let target = await safeUrl(raw);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const response = await fetch(url, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(8_000),
-      headers: {
-        "user-agent": "coci-recipe-importer/1.0 (+https://coci.app)",
-        accept: "text/html,application/xhtml+xml,text/plain;q=0.9",
-      },
-    });
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get("location");
-      if (!location) throw new Error("That link redirects to nowhere.");
-      url = await safeUrl(new URL(location, url).toString());
+    const page = await requestPage(target.url, target.address);
+    if (page.status >= 300 && page.status < 400) {
+      if (!page.location) throw new Error("That link redirects to nowhere.");
+      target = await safeUrl(new URL(page.location, target.url).toString());
       continue;
     }
-    if (!response.ok) {
-      throw new Error(`That recipe page answered ${response.status}.`);
-    }
-    const text = htmlToText(await readLimited(response));
+    const text = htmlToText(page.body);
     if (text.length < 80) {
       throw new Error("That page had too little text. Paste the recipe by hand.");
     }

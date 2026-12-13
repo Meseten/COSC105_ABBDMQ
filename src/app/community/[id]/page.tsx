@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
@@ -59,6 +59,8 @@ export default function SharedPlanPage() {
   const [inviteBusy, setInviteBusy] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  const [seatsLoading, setSeatsLoading] = useState(false);
+  const [seatsError, setSeatsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (session === undefined || !id) return;
@@ -93,18 +95,25 @@ export default function SharedPlanPage() {
 
   const planId = plan?.id ?? "";
 
-  useEffect(() => {
+  const loadSeats = useCallback(async () => {
     if (!userId || !planId) return;
-    let alive = true;
-    void loadCollaborators(planId).then((rows) => {
-      if (!alive) return;
+    setSeatsLoading(true);
+    setSeatsError(null);
+    try {
+      const rows = await loadCollaborators(planId);
       setCollaborators(rows);
       setNoteDraft(rows.find((row) => row.userId === userId)?.note ?? "");
-    });
-    return () => {
-      alive = false;
-    };
+    } catch (err) {
+      setCollaborators([]);
+      setSeatsError(err instanceof Error ? err.message : "The seats did not load.");
+    } finally {
+      setSeatsLoading(false);
+    }
   }, [userId, planId]);
+
+  useEffect(() => {
+    void loadSeats();
+  }, [loadSeats]);
 
   const searchCooks = async () => {
     if (cookTerm.trim().length < 2) {
@@ -126,7 +135,7 @@ export default function SharedPlanPage() {
     setInviteBusy(true);
     try {
       await inviteCollaborator(plan.id, hit.id);
-      setCollaborators(await loadCollaborators(plan.id));
+      await loadSeats();
       setCookHits(null);
       setCookTerm("");
       toast.success(`${hit.name} is on this board now.`);
@@ -149,6 +158,8 @@ export default function SharedPlanPage() {
   };
 
   const mine = collaborators?.find((row) => row.userId === userId) ?? null;
+  const seatedIds = new Set((collaborators ?? []).map((row) => row.userId));
+  const inviteHits = (cookHits ?? []).filter((hit) => hit.id !== plan?.user_id);
 
   const saveNote = async () => {
     if (!plan || !mine) return;
@@ -401,14 +412,40 @@ export default function SharedPlanPage() {
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="font-display text-xl font-semibold">Group board</h2>
                   <span className="text-xs text-mute">
-                    {collaborators?.length ?? 0}{" "}
-                    {(collaborators?.length ?? 0) === 1 ? "cook seated" : "cooks seated"}
+                    {seatsLoading
+                      ? "checking seats..."
+                      : `${collaborators?.length ?? 0} ${
+                          (collaborators?.length ?? 0) === 1 ? "cook seated" : "cooks seated"
+                        }`}
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-mute">
                   Seat cooks you plan with. Each cook can keep a private note on this
                   board. Only you can add or remove seats.
                 </p>
+                {seatsError ? (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-sm border border-brake bg-paper-deep px-3 py-2"
+                  >
+                    <p className="text-sm font-bold text-brake">Could not load the seats</p>
+                    <p className="mt-0.5 text-xs text-mute">
+                      {seatsError} If this is a new build, apply the database change
+                      first.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void loadSeats()}
+                      className="mt-2 min-h-11 rounded-full border border-line bg-card px-4 text-sm font-bold active:opacity-70"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                ) : seatsLoading ? (
+                  <p role="status" className="mt-3 text-sm text-mute">
+                    Checking the seats...
+                  </p>
+                ) : null}
                 <form
                   className="mt-3 flex flex-wrap gap-2"
                   onSubmit={(e) => {
@@ -423,25 +460,27 @@ export default function SharedPlanPage() {
                       onChange={(e) => setCookTerm(e.target.value)}
                       maxLength={40}
                       placeholder="Find a cook by display name"
-                      className="h-10 w-full px-3 text-sm font-normal"
+                      className="h-11 w-full px-3 text-sm font-normal"
                     />
                   </label>
                   <button
                     type="submit"
                     disabled={searchingCooks}
-                    className="min-h-10 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70 disabled:opacity-60"
+                    className="min-h-11 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70 disabled:opacity-60"
                   >
                     {searchingCooks ? "Searching..." : "Search"}
                   </button>
                 </form>
                 {cookHits && (
                   <ul className="mt-2 divide-y divide-line border-y border-line">
-                    {cookHits.length === 0 ? (
-                      <li className="py-2 text-sm text-mute">No cook has that display name.</li>
+                    {inviteHits.length === 0 ? (
+                      <li className="py-2 text-sm text-mute">
+                        No other cook has that display name.
+                      </li>
                     ) : (
-                      cookHits
-                        .filter((hit) => hit.id !== plan.user_id)
-                        .map((hit) => (
+                      inviteHits.map((hit) => {
+                        const seated = seatedIds.has(hit.id);
+                        return (
                           <li key={hit.id} className="flex items-center gap-2 py-2">
                             <Avatar name={hit.name} url={hit.avatar} size={26} />
                             <span className="min-w-0 flex-1 truncate text-sm font-bold">
@@ -449,14 +488,15 @@ export default function SharedPlanPage() {
                             </span>
                             <button
                               type="button"
-                              disabled={inviteBusy}
+                              disabled={inviteBusy || seated}
                               onClick={() => void invite(hit)}
-                              className="min-h-8 rounded-full bg-herb px-3 text-xs font-bold text-paper active:opacity-70 disabled:opacity-60"
+                              className="min-h-11 rounded-full bg-herb px-4 text-xs font-bold text-paper active:opacity-70 disabled:opacity-60"
                             >
-                              Invite
+                              {seated ? "Seated" : "Invite"}
                             </button>
                           </li>
-                        ))
+                        );
+                      })
                     )}
                   </ul>
                 )}
@@ -471,7 +511,7 @@ export default function SharedPlanPage() {
                         <button
                           type="button"
                           onClick={() => void unseat(member)}
-                          className="min-h-8 rounded-full px-3 text-xs font-bold text-brake active:opacity-70"
+                          className="min-h-11 rounded-full px-4 text-xs font-bold text-brake active:opacity-70"
                         >
                           Remove
                         </button>
@@ -504,7 +544,7 @@ export default function SharedPlanPage() {
                   type="button"
                   onClick={() => void saveNote()}
                   disabled={savingNote}
-                  className="mt-2 min-h-10 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70 disabled:opacity-60"
+                  className="mt-2 min-h-11 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70 disabled:opacity-60"
                 >
                   {savingNote ? "Saving..." : "Save note"}
                 </button>

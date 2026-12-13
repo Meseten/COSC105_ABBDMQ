@@ -208,7 +208,7 @@ export default function PlanView({
                           name: meal.name,
                         })
                       }
-                      className={`min-h-8 shrink-0 rounded-full px-3 text-xs font-bold transition-colors active:opacity-70 disabled:opacity-50 ${
+                      className={`min-h-11 shrink-0 rounded-full px-4 text-xs font-bold transition-colors active:opacity-70 disabled:opacity-50 ${
                         picked
                           ? "bg-sun text-ink"
                           : "bg-paper-deep text-mute hover:text-herb"
@@ -309,7 +309,7 @@ export default function PlanView({
         <ul className="mt-4 grid gap-x-8 gap-y-1 sm:grid-cols-2">
           {plan.shoppingList.map((item, i) => (
             <li key={i}>
-              <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded px-1 text-base transition-colors hover:bg-paper-deep">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded px-1 text-base transition-colors hover:bg-paper-deep">
                 <input
                   type="checkbox"
                   checked={bought.has(i)}
@@ -320,7 +320,7 @@ export default function PlanView({
                   <span className="font-bold">{item.itemName}</span>
                   {item.quantity && <span className="text-mute"> · {item.quantity}</span>}
                 </span>
-                <span className="ml-auto text-sm text-mute">{item.estimatedCost > 0 ? pesos(item.estimatedCost) : "—"}</span>
+                <span className="ml-auto text-sm text-mute">{item.estimatedCost > 0 ? pesos(item.estimatedCost) : "n/a"}</span>
               </label>
             </li>
           ))}
@@ -328,7 +328,7 @@ export default function PlanView({
         <button
           type="button"
           onClick={() => void copyList()}
-          className="mt-4 min-h-10 rounded-sm border border-line bg-card px-4 py-2 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
+          className="mt-4 min-h-11 rounded-sm border border-line bg-card px-4 py-2 text-sm font-bold transition-colors hover:border-herb hover:text-herb"
         >
           Copy list to clipboard
         </button>

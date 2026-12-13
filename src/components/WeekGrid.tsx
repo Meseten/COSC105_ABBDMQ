@@ -34,7 +34,7 @@ export default function WeekGrid({ plan }: { plan: MealPlanResult }) {
                   const meal = day.meals[slot];
                   return (
                     <td key={slot} className="py-3 pr-3 align-top">
-                      <p className="font-bold">{meal?.name ?? "—"}</p>
+                      <p className="font-bold">{meal?.name ?? "n/a"}</p>
                       {meal?.description && (
                         <p className="mt-0.5 text-xs text-mute">{meal.description}</p>
                       )}

@@ -337,7 +337,8 @@ export async function loadCollaborators(planId: string): Promise<PlanCollaborato
     .select("user_id, role, note")
     .eq("plan_id", planId)
     .limit(20);
-  if (error || !data || data.length === 0) return [];
+  if (error) throw new Error(error.message);
+  if (!data || data.length === 0) return [];
   const ids = data.map((r) => String(r.user_id));
   const { data: profiles } = await sb
     .from("profiles")

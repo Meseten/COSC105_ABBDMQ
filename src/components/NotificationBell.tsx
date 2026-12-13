@@ -20,6 +20,7 @@ const KIND_COPY: Record<NotificationRow["kind"], string> = {
   like: "tasted your board",
   comment: "left a chika on your board",
   save: "saved your board",
+  board_invite: "seated you at their group board",
 };
 
 export default function NotificationBell() {
@@ -114,7 +115,8 @@ export default function NotificationBell() {
                   >
                     {(n.kind === "follow" ||
                       n.kind === "follow_request" ||
-                      n.kind === "follow_accept") && <UserRoundPlus className="size-4" />}
+                      n.kind === "follow_accept" ||
+                      n.kind === "board_invite") && <UserRoundPlus className="size-4" />}
                     {n.kind === "like" && <Heart className="size-4" />}
                     {n.kind === "comment" && <MessageCircle className="size-4" />}
                     {n.kind === "save" && <Bookmark className="size-4" />}

@@ -8,12 +8,20 @@
 import { db } from "./db";
 import { getSignedInUserId } from "./plans";
 
+export interface HouseholdMember {
+  userId: string;
+  name: string;
+  role: "owner" | "member";
+  isYou: boolean;
+}
+
 export interface Household {
   id: string;
   name: string;
   inviteCode: string;
   role: "owner" | "member";
   memberCount: number;
+  members: HouseholdMember[];
 }
 
 interface MembershipRow {
@@ -42,16 +50,32 @@ export async function loadHousehold(): Promise<Household | null> {
   const row = data as unknown as MembershipRow;
   const house = one(row.households);
   if (!house) return null;
-  const { count } = await sb
+  const { data: rows } = await sb
     .from("household_members")
-    .select("user_id", { count: "exact", head: true })
-    .eq("household_id", row.household_id);
+    .select("user_id, role, joined_at")
+    .eq("household_id", row.household_id)
+    .order("joined_at", { ascending: true });
+  const memberRows = (rows ?? []) as { user_id: string; role: string }[];
+  const ids = memberRows.map((m) => String(m.user_id));
+  const { data: profiles } = ids.length
+    ? await sb.from("profiles").select("id, display_name").in("id", ids)
+    : { data: [] };
+  const names = new Map(
+    (profiles ?? []).map((p) => [String(p.id), String(p.display_name ?? "A cook")]),
+  );
+  const members: HouseholdMember[] = memberRows.map((m) => ({
+    userId: String(m.user_id),
+    name: names.get(String(m.user_id)) ?? "A cook",
+    role: m.role === "owner" ? "owner" : "member",
+    isYou: String(m.user_id) === uid,
+  }));
   return {
     id: row.household_id,
     name: house.name,
     inviteCode: house.invite_code,
     role: row.role === "owner" ? "owner" : "member",
-    memberCount: count ?? 1,
+    memberCount: members.length,
+    members,
   };
 }
 
@@ -81,5 +105,21 @@ export async function leaveHousehold(): Promise<void> {
   const sb = db();
   if (!sb) throw new Error("Sign in first.");
   const { error } = await sb.rpc("leave_household");
+  if (error) throw new Error(error.message);
+}
+
+/** Owner removes another cook from the shared shelf. */
+export async function removeHouseholdMember(userId: string): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Sign in first.");
+  const { error } = await sb.rpc("remove_household_member", { p_user: userId });
+  if (error) throw new Error(error.message);
+}
+
+/** Owner hands the household to another cook and becomes a member. */
+export async function transferHousehold(userId: string): Promise<void> {
+  const sb = db();
+  if (!sb) throw new Error("Sign in first.");
+  const { error } = await sb.rpc("transfer_household_ownership", { p_user: userId });
   if (error) throw new Error(error.message);
 }

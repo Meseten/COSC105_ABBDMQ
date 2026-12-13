@@ -140,8 +140,8 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
         <span className="text-xs text-mute">this month {pesos(monthTotal)}</span>
       </div>
       <p className="mt-1 text-xs text-mute">
-        What the market actually charged, next to the {pesos(plannedTotal)} the saved plans
-        estimated.
+        What the market actually charged. The plan estimate below covers all saved plans,
+        not one week.
       </p>
 
       <div className="mt-3 rounded-sm bg-paper-deep px-4 py-3" aria-live="polite">
@@ -225,7 +225,7 @@ export default function GroceryTrips({ plannedTotal }: { plannedTotal: number })
                   type="button"
                   aria-label={`Remove ${trip.label || "trip"}`}
                   onClick={() => void remove(trip.id)}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-full text-mute hover:text-brake"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-full text-mute hover:text-brake"
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
                 </button>

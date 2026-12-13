@@ -8,7 +8,8 @@ export type NotificationKind =
   | "follow_accept"
   | "like"
   | "comment"
-  | "save";
+  | "save"
+  | "board_invite";
 
 export type NotificationRow = {
   id: string;

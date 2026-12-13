@@ -238,7 +238,7 @@ function ToTryShelf() {
             type="button"
             aria-pressed={activeShelf === null}
             onClick={() => selectShelf(null)}
-            className={`min-h-8 rounded-full px-3 text-xs font-bold transition-colors ${
+            className={`min-h-11 rounded-full px-3 text-xs font-bold transition-colors ${
               activeShelf === null
                 ? "bg-herb text-paper"
                 : "bg-paper-deep text-ink-soft hover:text-herb"
@@ -259,7 +259,7 @@ function ToTryShelf() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => selectShelf(shelf.id)}
-                  className={`min-h-8 pr-1.5 pl-3 text-xs font-bold transition-colors ${
+                  className={`min-h-11 pr-1.5 pl-3 text-xs font-bold transition-colors ${
                     active ? "text-paper" : "hover:text-herb"
                   }`}
                 >
@@ -270,7 +270,7 @@ function ToTryShelf() {
                   type="button"
                   aria-label={`Delete ${shelf.name}`}
                   onClick={() => void removeShelf(shelf)}
-                  className={`flex size-8 items-center justify-center transition-colors ${
+                  className={`flex size-11 items-center justify-center transition-colors ${
                     active ? "hover:bg-paper/15" : "hover:bg-ink/5 hover:text-brake"
                   }`}
                 >
@@ -302,7 +302,7 @@ function ToTryShelf() {
           <button
             type="submit"
             disabled={creatingShelf || newShelf.trim().length === 0}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-herb px-3 text-xs font-bold text-paper transition-opacity active:opacity-70 disabled:opacity-50"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-herb px-3 text-xs font-bold text-paper transition-opacity active:opacity-70 disabled:opacity-50"
           >
             <Plus className="size-3.5" aria-hidden="true" />
             Add shelf
@@ -338,7 +338,7 @@ function ToTryShelf() {
                     type="button"
                     aria-label={`Remove ${b.title} from ${shelfName}`}
                     onClick={() => void removeFromShelf(b.id)}
-                    className="min-h-8 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-herb"
+                    className="min-h-11 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-herb"
                   >
                     Remove
                   </button>
@@ -349,7 +349,7 @@ function ToTryShelf() {
                     onChange={(e) => {
                       if (e.target.value) void addToShelf(b.id, e.target.value);
                     }}
-                    className="h-8 max-w-[8.5rem] rounded-full border border-line bg-card px-2 text-xs font-bold text-mute"
+                    className="h-11 max-w-[8.5rem] rounded-full border border-line bg-card px-2 text-xs font-bold text-mute"
                   >
                     <option value="">Add to shelf</option>
                     {shelves.map((shelf) => (
@@ -387,7 +387,7 @@ function ToTryShelf() {
                     /* shelf just keeps it this time */
                   }
                 }}
-                className="min-h-8 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-brake"
+                className="min-h-11 rounded-full bg-paper-deep px-3 text-xs font-bold text-mute transition-colors active:opacity-70 hover:text-brake"
               >
                 Drop
               </button>
@@ -401,7 +401,7 @@ function ToTryShelf() {
           type="button"
           onClick={() => void loadMore()}
           disabled={loadingMore}
-          className="mt-2 min-h-9 rounded-sm border border-line px-3 text-xs font-bold text-mute transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
+          className="mt-2 min-h-11 rounded-sm border border-line px-3 text-xs font-bold text-mute transition-colors hover:border-herb hover:text-herb disabled:opacity-60"
         >
           {loadingMore ? "Loading..." : "Load more saved boards"}
         </button>
@@ -646,7 +646,7 @@ export default function SavedPage() {
                       <button
                         type="button"
                         onClick={() => setOpenId(saved.id)}
-                        className="min-h-8 rounded-full bg-paper-deep px-3 text-xs font-bold transition-colors active:opacity-70 hover:text-herb"
+                        className="min-h-11 rounded-full bg-paper-deep px-3 text-xs font-bold transition-colors active:opacity-70 hover:text-herb"
                       >
                         Open
                       </button>
@@ -657,7 +657,7 @@ export default function SavedPage() {
                             setSharing(saved.id);
                             setShareTitle(saved.title);
                           }}
-                          className="min-h-8 rounded-full px-3 text-xs font-bold text-herb transition-colors active:bg-paper-deep"
+                          className="min-h-11 rounded-full px-3 text-xs font-bold text-herb transition-colors active:bg-paper-deep"
                         >
                           Share
                         </button>
@@ -671,7 +671,7 @@ export default function SavedPage() {
                           );
                           toast.success("Saved the note as a text file.");
                         }}
-                        className="min-h-8 rounded-full px-3 text-xs font-bold text-mute transition-colors active:bg-paper-deep hover:text-ink"
+                        className="min-h-11 rounded-full px-3 text-xs font-bold text-mute transition-colors active:bg-paper-deep hover:text-ink"
                       >
                         Export
                       </button>
@@ -699,7 +699,7 @@ export default function SavedPage() {
                             },
                           );
                         }}
-                        className="min-h-8 rounded-full px-3 text-xs font-bold text-brake transition-colors active:bg-paper-deep"
+                        className="min-h-11 rounded-full px-3 text-xs font-bold text-brake transition-colors active:bg-paper-deep"
                       >
                         Delete
                       </button>
@@ -758,7 +758,7 @@ export default function SavedPage() {
                     type="button"
                     aria-pressed={view === value}
                     onClick={() => setView(value)}
-                    className={`min-h-10 px-4 text-sm font-bold transition-colors ${
+                    className={`min-h-11 px-4 text-sm font-bold transition-colors ${
                       view === value ? "bg-herb text-paper" : "text-mute hover:text-herb"
                     }`}
                   >
@@ -770,7 +770,7 @@ export default function SavedPage() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
                 >
                   <Printer className="size-4" aria-hidden="true" />
                   Print
@@ -778,14 +778,14 @@ export default function SavedPage() {
                 <button
                   type="button"
                   onClick={() => setCookOpen(true)}
-                  className="min-h-9 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
+                  className="min-h-11 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70"
                 >
                   Cook mode
                 </button>
                 <button
                   type="button"
                   onClick={() => setOpenId(null)}
-                  className="min-h-9 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
+                  className="min-h-11 rounded-full bg-paper-deep px-4 text-sm font-bold active:opacity-70"
                 >
                   Close
                 </button>
@@ -831,7 +831,7 @@ export default function SavedPage() {
             <fieldset className="mt-4">
               <legend className="text-sm font-bold">Who sees this post</legend>
               <div className="mt-2 flex gap-2">
-                <label className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-paper-deep px-3 text-sm font-bold transition-colors has-[:checked]:bg-herb has-[:checked]:text-paper">
+                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-paper-deep px-3 text-sm font-bold transition-colors has-[:checked]:bg-herb has-[:checked]:text-paper">
                   <input
                     type="radio"
                     name="share-visibility"
@@ -842,7 +842,7 @@ export default function SavedPage() {
                   />
                   Everyone
                 </label>
-                <label className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-paper-deep px-3 text-sm font-bold transition-colors has-[:checked]:bg-herb has-[:checked]:text-paper">
+                <label className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-paper-deep px-3 text-sm font-bold transition-colors has-[:checked]:bg-herb has-[:checked]:text-paper">
                   <input
                     type="radio"
                     name="share-visibility"
@@ -915,7 +915,7 @@ export default function SavedPage() {
                           return [...cur, tag];
                         });
                       }}
-                      className={`min-h-9 rounded-full border px-3 text-xs font-bold transition-colors ${
+                      className={`min-h-11 rounded-full border px-3 text-xs font-bold transition-colors ${
                         on
                           ? "border-herb bg-herb text-paper"
                           : "border-line bg-card text-mute hover:border-herb hover:text-herb"

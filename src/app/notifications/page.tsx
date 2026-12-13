@@ -25,10 +25,16 @@ const COPY: Record<NotificationRow["kind"], string> = {
   like: "tasted your board",
   comment: "left a chika on your board",
   save: "saved your board to try",
+  board_invite: "seated you at their group board",
 };
 
 function icon(kind: NotificationRow["kind"]) {
-  if (kind === "follow" || kind === "follow_request" || kind === "follow_accept") {
+  if (
+    kind === "follow" ||
+    kind === "follow_request" ||
+    kind === "follow_accept" ||
+    kind === "board_invite"
+  ) {
     return <UserRoundPlus className="size-4" aria-hidden="true" />;
   }
   if (kind === "like") return <Heart className="size-4" aria-hidden="true" />;

@@ -59,7 +59,7 @@ not started.
 | Search history and suggestions | Search starts from a blank box | Recent queries in local storage, tag chips | done |
 | Avatar cropping | Uploads are whatever the camera produced | Center-square canvas crop before upload | done |
 | Report auto-hide | Moderation is fully manual | Three distinct open reports set `hidden_at`; dismissal clears it; feeds and search filter it | done |
-| Group boards | "comares" is the audience, but plans are single-owner | `plan_collaborators` table with owner-only invites and per-cook notes | done in code: owner invites by display name and each cook keeps a note; plan body stays owner-edited. Needs `20261203_five_builds.sql` |
+| Group boards | "comares" is the audience, but plans are single-owner | `plan_collaborators` table with owner-only invites and per-cook notes | done in code: owner invites by display name, each cook keeps a note and gets a bell; plan body stays owner-edited. Needs `20261203_five_builds.sql` and `20261204_household_admin.sql` |
 | Nutrition estimate | Students ask what a dish costs them in calories | Optional per-dish kcal from the model, labelled estimate | done |
 | Tagalog copy pass | The audience is Filipino students | `tl` dictionary and Settings language switch for navigation, account and offline labels | done for shell labels; native-speaker review still needed for kitchen copy |
 

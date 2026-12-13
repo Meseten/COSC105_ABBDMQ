@@ -324,8 +324,8 @@ export function budgetStatusFor(
   budgetAmount: number | null,
   hasShopping: boolean,
 ): string {
-  if (!hasShopping) return "Nothing to buy — the pantry covers this plan";
-  if (budgetAmount === null) return "Estimate only — no budget set";
+  if (!hasShopping) return "Nothing to buy. The pantry covers this plan";
+  if (budgetAmount === null) return "Estimate only. No budget set";
   return total <= budgetAmount ? "Under budget" : "Over budget";
 }
 

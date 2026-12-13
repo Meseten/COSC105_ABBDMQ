@@ -7,6 +7,8 @@ import {
   joinHousehold,
   leaveHousehold,
   loadHousehold,
+  removeHouseholdMember,
+  transferHousehold,
   type Household,
 } from "@/lib/household";
 
@@ -79,7 +81,7 @@ export default function HouseholdCard() {
             <button
               type="button"
               onClick={() => void copyCode()}
-              className="min-h-9 rounded-full bg-herb px-4 text-xs font-bold text-paper active:opacity-70"
+              className="min-h-11 rounded-full bg-herb px-4 text-xs font-bold text-paper active:opacity-70"
             >
               Copy code
             </button>
@@ -87,6 +89,63 @@ export default function HouseholdCard() {
           <p className="mt-2 text-xs text-mute">
             No one can read the pantry unless they join with this code.
           </p>
+          <div className="mt-4 border-t border-line pt-3">
+            <p className="text-[11px] font-bold tracking-wide text-mute uppercase">
+              Cooks at this shelf
+            </p>
+            {house.members.length === 1 ? (
+              <p className="mt-1 text-xs text-mute">
+                No one has joined yet. Share the code when they are ready.
+              </p>
+            ) : (
+              <ul className="mt-1 divide-y divide-line">
+                {house.members.map((member) => (
+                  <li
+                    key={member.userId}
+                    className="flex flex-wrap items-center gap-2 py-2"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                      {member.name}
+                      {member.isYou ? " (you)" : ""}
+                    </span>
+                    <span className="text-[11px] font-bold tracking-wide text-mute uppercase">
+                      {member.role}
+                    </span>
+                    {house.role === "owner" && !member.isYou && (
+                      <span className="flex gap-1">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              await transferHousehold(member.userId);
+                              return loadHousehold();
+                            })
+                          }
+                          className="min-h-11 rounded-full border border-line px-3 text-xs font-bold active:opacity-70 disabled:opacity-60"
+                        >
+                          Make owner
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              await removeHouseholdMember(member.userId);
+                              return loadHousehold();
+                            })
+                          }
+                          className="min-h-11 rounded-full px-3 text-xs font-bold text-brake active:opacity-70 disabled:opacity-60"
+                        >
+                          Remove
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <button
             type="button"
             disabled={busy}
@@ -94,7 +153,7 @@ export default function HouseholdCard() {
               await leaveHousehold();
               return null;
             })}
-            className="mt-3 min-h-9 rounded-full border border-line px-4 text-xs font-bold text-brake active:opacity-70 disabled:opacity-60"
+            className="mt-3 min-h-11 rounded-full border border-line px-4 text-xs font-bold text-brake active:opacity-70 disabled:opacity-60"
           >
             {busy ? "Leaving..." : "Leave the household"}
           </button>
@@ -125,7 +184,7 @@ export default function HouseholdCard() {
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 min-h-10 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70 disabled:opacity-60"
+              className="mt-2 min-h-11 rounded-full bg-herb px-4 text-sm font-bold text-paper active:opacity-70 disabled:opacity-60"
             >
               {busy ? "Making..." : "Make it"}
             </button>
@@ -156,7 +215,7 @@ export default function HouseholdCard() {
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 min-h-10 rounded-full border border-line bg-card px-4 text-sm font-bold active:opacity-70 disabled:opacity-60"
+              className="mt-2 min-h-11 rounded-full border border-line bg-card px-4 text-sm font-bold active:opacity-70 disabled:opacity-60"
             >
               {busy ? "Joining..." : "Join"}
             </button>

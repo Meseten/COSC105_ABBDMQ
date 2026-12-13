@@ -76,21 +76,24 @@ Both captures come from the live app at [cocicoci.vercel.app](https://cocicoci.v
   basket. A plan whose list is empty says **nothing to buy** and shows the estimated
   value of the pantry stock it used, so ₱0 is explained rather than hidden.
 - Household mode, first slice: start a household in Settings or join with a
-  six-character invite code, and members share one pantry shelf. Plans, boards and
-  grocery ticks stay personal. Needs the `20261202_households.sql` migration applied.
+  six-character invite code, and members share one pantry shelf. The owner can
+  remove a cook or hand over ownership before leaving. Plans, boards and grocery
+  ticks stay personal. Needs the household migrations applied.
 - Group boards: on a post you own, search a cook by display name and seat them at the
-  board. Each seated cook can keep a private note for swaps and who buys what. The
-  plan body stays under the owner's edit. Needs `20261203_five_builds.sql`.
+  board. Each seated cook gets a bell and can keep a private note for swaps and who
+  buys what. The plan body stays under the owner's edit. Needs the group-board
+  migrations applied.
 - Meal swap: open a saved plan and tap Swap on two meals to trade their days. The
   change is saved to the plan.
 - Leftovers and expiry: pantry rows can carry a use-by date; the shelf warns about
   anything due in three days, and Cook mode can keep a portion as a leftover with a
   three-day date. Needs `20261203_five_builds.sql`.
 - Recipe import from a link now reads the page on the server, with no private-network
-  access, rechecked redirects, an 8 second budget and a 1.5 MB ceiling. Pasting the
-  text still works when a page refuses to load.
-- Grocery trips now show a weekly recap: Monday-to-Sunday spend, trip count, top stops
-  and the change from last week.
+  access, a socket pinned to the checked address, rechecked redirects, an 8 second
+  budget and a 1.5 MB ceiling. Pasting the text still works when a page refuses to load.
+- Grocery trips show a weekly recap: Monday-to-Sunday spend, trip count, top stops
+  and the change from last week. The all-plan estimate is labelled as such, so it is
+  not presented as a weekly budget.
 - Remembered prices: a price you type on a grocery line is kept on this device for
   that item and quantity, so later estimates use your number before the market table.
 - Avoid-list warning: when a dish name, description or ingredient line mentions

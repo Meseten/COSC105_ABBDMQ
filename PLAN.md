@@ -69,23 +69,23 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 78 | Warn when a dish mentions an avoided item | plan view | `avoidMatches()` scans dish names, descriptions and ingredients; warning says it cannot verify labels or cross-contact | done |
 | 79 | Keep a set budget inside the plan prompt | `/api/plan` prompt | System instruction requires cheaper substitutes and forbids invented lower prices; the summary still shows any overage | done |
 | 80 | Harden two public E2E checks | `tests/e2e` | Guest gate scopes its sign-in link; board detail asserts the price label instead of a seeded number | done |
-| 81 | Household mode: one shared pantry shelf | Settings Household card, `/pantry` | `20261202_households.sql`: households, membership, invite codes, create/join/leave functions, household-scoped pantry RLS; pantry reads and writes use the shared shelf | code complete; migration must be applied before use. Plans stay personal |
-| 82 | Group boards: seat cooks, notes and an invite bell | `/community/[id]`, bell | `plan_collaborators` with owner invites, member notes, note-update policy and a notification trigger | code complete; migrations must be applied. The plan body stays owner-edited |
-| 87 | Household owner tools | Settings Household card | `remove_household_member()` and `transfer_household_ownership()` | code complete; migration must be applied |
+| 81 | Household mode: one shared pantry shelf | Settings Household card, `/pantry` | `20261202_households.sql`: households, membership, invite codes, create/join/leave functions, household-scoped pantry RLS; pantry reads and writes use the shared shelf | done; applied to the live project. Plans stay personal |
+| 82 | Group boards: seat cooks, notes and an invite bell | `/community/[id]`, bell | `plan_collaborators` with owner invites, member notes, note-update policy and a notification trigger | done; applied to the live project. The plan body stays owner-edited |
+| 87 | Household owner tools | Settings Household card | `remove_household_member()` and `transfer_household_ownership()` | done; applied to the live project |
 | 88 | Weekly budget baseline | `/saved` Grocery trips | device-stored weekly budget with left or over this week | done |
 | 89 | Leftovers first in the planner | planner prompt | `Leftover:` pantry rows go to lunch before a new lunch dish | done, prompt only; live AI output not re-checked |
-| 90 | Expiry reminder | app shell | in-app nudge for food due in 3 days, hide for a day | done; push still needs the webhook setup |
+| 90 | Expiry reminder | app shell | in-app nudge for food due in 3 days, hide for a day | done; push route is live, so the nudge can also ping a subscribed phone |
 | 91 | Grocery trip tied to a saved plan | `/saved` Grocery trips | `grocery_trips.plan_id` set from a plan picker and shown in the list | done |
 | 92 | URL import guard tests | unit tests | private and metadata addresses, content type, declared size and text extraction | partial; redirect loop not mocked |
-| 93 | Household plans and ticks | `/saved`, meal plans | `meal_plans.household_id`, household read policy, shared `grocery_checks` | code complete; migration must be applied |
-| 94 | Group-board meal editing | `/community/[id]` | seated editors edit a meal name and description in the shared plan | code complete; last-write-wins; migration must be applied |
-| 95 | Shopping-line claims | `/community/[id]` | `plan_claims` table with owner/editor policies and claim controls | code complete; migration must be applied |
+| 93 | Household plans and ticks | `/saved`, meal plans | `meal_plans.household_id`, household read policy, shared `grocery_checks` | done; applied to the live project |
+| 94 | Group-board meal editing | `/community/[id]` | seated editors edit a meal name and description in the shared plan | done; applied to the live project |
+| 95 | Shopping-line claims | `/community/[id]` | `plan_claims` table with owner/editor policies and claim controls | done; applied to the live project |
 | 96 | Live leftover prompt check | planner prompt | live Gemini call returned lunch "Leftover Chicken Adobo Fried Rice" using the leftover row | done |
 | 97 | Accessibility audit script | `ACCESSIBILITY-AUDIT.md` | 3 to 5 person task script, severity and pass rule | script ready; real audit still external |
-| 98 | Board edit version check | `/community/[id]` | each meal save names the version it started from; a stale save fails and the page reloads | code complete; live database migrations applied |
-| 99 | Notifications push webhook | Supabase `notifications` | insert trigger posts to `/api/push/notify`; secret read from Vault | live in the database; production route returns 503 until Vercel env vars are set |
+| 98 | Board edit version check | `/community/[id]` | each meal save names the version it started from; a stale save fails and the page reloads | done; live database column in place. Two signed-in cooks have not tested the conflict yet |
+| 99 | Notifications push webhook | Supabase `notifications` | insert trigger posts to `/api/push/notify`; secret read from Vault | live end to end: the database trigger reached production and got 200 with `skipped: no_subscriptions`; the route returns 401 on a wrong secret |
 | 83 | Meal swap on a saved plan | `/saved` PlanView | `swapMeals()` trades two day/slot meals and persists the edited plan to `meal_plans` | done |
-| 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | code complete; migration must be applied |
+| 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | done; applied to the live project |
 | 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; live Allrecipes page read, loopback and link-local addresses blocked. The AI extraction call was not run live |
 | 86 | Weekly actual-spend recap | `/saved` Grocery trips | `grocery_trips` Monday-to-Sunday total, trip count, top stops and change from last week; all-plan estimate labelled separately | done |
 
@@ -100,7 +100,7 @@ Each item is backed by real code and a check. Status marks what is verified.
 - `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities.
 - HTTP smoke on the production build: `/` and `/api/health` return 200; the AI,
   import and push-subscribe routes return 401 without a session; push-notify
-  returns 503 until its webhook secret is configured.
+  returns 401 on a wrong secret and 200 on the right one.
 - The full Playwright run on 2 December against the production build passed
   31/44. Two public failures were test bugs (a duplicate sign-in link and a seeded
   price) and were fixed; both specs now pass. The remaining 11 specs stop at
@@ -115,3 +115,12 @@ Each item is backed by real code and a check. Status marks what is verified.
 
 The Supabase project was found paused and was restored before any database
 work, which is why signed-in screens looked empty beforehand.
+
+- Production push check on 14 December: the Vercel project `coci` holds the
+  four server values (`PUSH_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `VAPID_SUBJECT`, `VAPID_PRIVATE_KEY`), and a fresh production deploy was made
+  from this folder. `POST https://cocicoci.vercel.app/api/push/notify` returned
+  200 `{"ok":true,"sent":0,"removed":0,"skipped":"no_subscriptions"}` and 401
+  on a wrong secret. A `pg_net` request from the live database, using the Vault
+  secret, also returned 200. No phone holds a subscription yet, so no push was
+  delivered.

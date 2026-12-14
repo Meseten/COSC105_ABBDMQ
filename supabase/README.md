@@ -69,19 +69,20 @@ earlier ones exist.
    `20261208_plan_versions.sql` and `20261209_push_webhook.sql`.
 
    The push trigger reads `push_webhook_secret` from Supabase Vault. Create that
-   secret before the trigger can send anything.
+   secret before the trigger can send anything:
+   `select vault.create_secret('<value>', 'push_webhook_secret');` with the same
+   value as the Vercel variable `PUSH_WEBHOOK_SECRET`.
 3. Read back the objects the file names: for example
    `select proname from pg_proc where proname in ('delete_my_account', 'enforce_write_cap');`
    and `select tgname from pg_trigger where tgname like 'write_cap_%';`.
 4. Record the applied filename and date in the pull request or the release note.
    `SECURITY.md` keeps the audit history for security-related changes.
 
-The live project `jieisfwphaiwcdclcrtw` has all files through
-`20261201_revoke_destructive_grants.sql` applied as of 1 December 2026. The
-three follow-up files, `20261202_households.sql`, `20261203_five_builds.sql`
-and `20261204_household_admin.sql`, are **not applied yet**. Until they are,
-households, group-board seats and notes, and pantry use-by fields stay off.
-Apply them in that order with the steps above.
+The live project `jieisfwphaiwcdclcrtw` has every file through
+`20261209_push_webhook.sql` applied as of 14 December 2026, and each version is
+recorded in `supabase_migrations.schema_migrations`. The Vault secret
+`push_webhook_secret` exists, and the trigger reached the production route at
+`https://cocicoci.vercel.app/api/push/notify` with a 200.
 
 ## CLI option
 

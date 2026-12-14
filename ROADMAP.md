@@ -76,7 +76,7 @@ not started.
 | Account erasure | Security-definer `delete_my_account()` removes every user-owned row, including explicit block and follow-request deletes, then the auth user; Settings exposes the confirmed action under RA 10173. | done |
 | Community write caps | Before-insert triggers cap posts, comments and likes per account per 24 hours. | done |
 | Unit tests | Vitest covers `parsePlanResult`, `repairPlan`, `photoProblem`, the AI input validator, the password policy, the avoid-list matcher and URL text extraction (40 tests in 8 files); `npm run test:unit` runs in CI. | done |
-| Migration drift | `supabase/README.md` lists order, manual apply steps and drift queries. Files through `20261201_revoke_destructive_grants.sql` are applied to the live project; `20261202` to `20261204` are still pending. | must do before release |
+| Migration drift | `supabase/README.md` lists order, manual apply process and drift queries. Every file through `20261209_push_webhook.sql` is applied to the live project and recorded in `supabase_migrations.schema_migrations`. | done |
 | Dependabot | Weekly grouped npm updates for Next/React and Supabase. | done |
 | Accessibility audit with assistive-tech users | Cannot be performed from a coding session; needs real participants and a script. | external, pending |
 | WAF | Evaluated for a student PWA on Vercel + Supabase. Vercel's edge already absorbs basic floods; the app's own per-account quota and RLS do the rest. A paid WAF adds cost without a concrete threat model here. | evaluated, not adopted |
@@ -89,7 +89,7 @@ not started.
 |---|---|---|
 | Apply migrations 29 to 31 | Households, group-board seats and pantry use-by fields stay off without them | Run `20261202_households.sql`, `20261203_five_builds.sql`, then `20261204_household_admin.sql` in the Supabase SQL editor |
 | Signed-in browser pass | The new household, group-board, swap and leftover paths have no live click-through | Use a CAPTCHA test key or a human signup, then run the signed-in Playwright specs |
-| Push delivery setup | VAPID keys exist, but `.env.local` has no `SUPABASE_SERVICE_ROLE_KEY` or `PUSH_WEBHOOK_SECRET`, and no Supabase database webhook is set | Add both server secrets, create the notification webhook, allow the endpoint |
+| Real push to a phone | The route and the database trigger return 200, but no device has a saved subscription, so `sent` stays 0 | Allow notifications on a phone, trigger a notification, and check the ping arrives |
 | Production environment | Site URL, OAuth redirect allowlist, SMTP and hosted CAPTCHA must match the deploy domain | Check README deployment notes and Supabase Authentication settings |
 | Leaked-password protection | The app enforces its own floor, but the Supabase HaveIBeenPwned toggle is off | Turn it on in the Supabase dashboard (Pro plan) |
 | Native Tagalog review | Shell labels exist, kitchen copy is still machine-translated | Have a native speaker review `src/lib/i18n.ts` kitchen strings |
@@ -102,7 +102,7 @@ not started.
 | Household plans and ticks | Only the pantry is shared | Plans now carry `household_id`; members read shared plans and share grocery ticks. The owner still edits and deletes a plan | done; migrations applied |
 | Weekly budget baseline | The recap compares actual spend with the all-plan estimate | A weekly budget field is stored on the device and shows left or over for the current week | done |
 | Leftover-to-plan loop | Leftovers sit on the pantry shelf without a meal suggestion | The planner prompt now uses `Leftover:` rows in lunch before planning a new lunch dish | done |
-| Expiry reminders | A use-by date only warns when the pantry page is open | An in-app nudge now appears above the tab bar when food is due in 3 days, with a one-day hide. Push still needs the webhook setup | partial |
+| Expiry reminders | A use-by date only warns when the pantry page is open | An in-app nudge now appears above the tab bar when food is due in 3 days, with a one-day hide. The push route and trigger are live | partial |
 | Imported recipe photo | URL import saves text only | Fetch the page image through the same guarded path, strip metadata, store it |
 | Structured group jobs | "Who buys what" is a free note | `plan_claims` stores one claim per shopping line; the board shows the cook and a release control | done; migrations applied |
 | Grocery trip per plan | `grocery_trips.plan_id` exists but the form never sets it | The trip form now picks a saved plan and the list shows its title | done |

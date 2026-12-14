@@ -142,10 +142,11 @@ Both captures come from the live app at [cocicoci.vercel.app](https://cocicoci.v
 - Optional phone pings: the service worker accepts push payloads, Settings can
   store this device, and `/api/push/notify` sends from an authenticated
   Supabase notification webhook. The subscription API accepts only known
-  browser push services over HTTPS. The VAPID pair is set locally, but delivery
-  also needs `SUPABASE_SERVICE_ROLE_KEY` and `PUSH_WEBHOOK_SECRET` plus the
-  Supabase notification webhook; until then the in-app bell still works and the
-  settings screen says push is off.
+  browser push services over HTTPS. The live project holds the VAPID pair,
+  `SUPABASE_SERVICE_ROLE_KEY` and `PUSH_WEBHOOK_SECRET`, and the database trigger
+  reaches the production route with a 200. No phone holds a subscription yet, so
+  the first real ping is still to check. Until a device subscribes, the in-app
+  bell still works and the settings screen says push is off.
 - Old avatar and board-photo files are removed from storage after the profile
   or post update succeeds; deleting a post removes its photo too.
 - Light/dark theme with toasts and app-style motion; `prefers-reduced-motion`
@@ -244,8 +245,8 @@ npm run build && npm start    # http://localhost:3000, service worker active
   `npx web-push generate-vapid-keys`, then set
   `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`,
   `SUPABASE_SERVICE_ROLE_KEY` and `PUSH_WEBHOOK_SECRET` in the server
-  environment. Without them the bell remains in-app only and the settings
-  screen says so.
+  environment. All five are set on the live Vercel project `coci`. Without them
+  the bell remains in-app only and the settings screen says so.
 
 `src/lib/env.ts` validates the four variables and `src/instrumentation.ts`
 calls it once when the server boots. A production server refuses to start with
@@ -289,12 +290,16 @@ CI) is not blocked.
    human-solved token or the Turnstile test secret.
 7. Copy the project URL and anon key into `.env.local`.
 
-8. Web push (optional): create a Supabase Database Webhook on **insert** into
-   `public.notifications`, pointing at
-   `https://<your-origin>/api/push/notify`. Add an `x-push-secret` header whose
-   value is the same as `PUSH_WEBHOOK_SECRET`. The route reads that cook's
-   endpoints with `SUPABASE_SERVICE_ROLE_KEY`, sends one encrypted payload per
-   device, and removes endpoints that return 404 or 410. The browser endpoint
+8. Web push (optional): run `20261209_push_webhook.sql`, then store the
+   shared secret in Supabase Vault as `push_webhook_secret` with
+   `select vault.create_secret('<value>', 'push_webhook_secret');`. The value
+   must equal `PUSH_WEBHOOK_SECRET`. The file creates an `after insert` trigger
+   on `public.notifications` that posts the row to
+   `https://cocicoci.vercel.app/api/push/notify` with that secret in
+   `x-push-secret`. The route reads that cook's endpoints with
+   `SUPABASE_SERVICE_ROLE_KEY`, sends one encrypted payload per device, and
+   removes endpoints that return 404 or 410. This is already done on the live
+   project: the trigger reached production and got a 200. The browser endpoint
    is stored by `/api/push/subscribe`, which accepts only the known browser
    push services over HTTPS; the in-app bell works even when this step is
    skipped.
@@ -320,9 +325,13 @@ and WebP. The statement is in `SECURITY.md` under S2 and mirrored by
 1. Push the repo to GitHub (no secrets anywhere).
 2. Vercel > New Project > import the repo.
 3. Framework preset: Next.js. Add the server-side environment variables in the
-   project's Environment Variables (Vercel encrypts them). The two public values
-   (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) are supplied by
-   `vercel.json` at build time and do not need a dashboard copy.
+   project's Environment Variables (Vercel encrypts them):
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `GEMINI_API_KEY`, `GOOGLE_OAUTH_CLIENT_SECRET`, `PUSH_WEBHOOK_SECRET`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `VAPID_SUBJECT`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`
+   and `VAPID_PRIVATE_KEY`. The two public values (`NEXT_PUBLIC_SITE_URL`,
+   `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) are supplied by `vercel.json` at build time
+   and do not need a dashboard copy.
 4. Deploy. Vercel serves HTTPS by default, meeting the hosting requirement.
 5. Add the deployment origin to Supabase's Site URL and redirect allow list, or
    the Google round trip lands on the wrong host.

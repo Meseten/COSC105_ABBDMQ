@@ -22,6 +22,7 @@ import {
   loadPlanClaims,
   releaseShoppingItem,
   loadOnePublicPlan,
+  PlanConflictError,
   removeCollaborator,
   saveCollaboratorNote,
   toggleLike,
@@ -230,9 +231,23 @@ export default function SharedPlanPage() {
     patch: { name: string; description: string },
   ) => {
     if (!plan) return;
-    const next = await updateSharedMeal(plan.id, day, slot, patch);
-    setPlan({ ...plan, plan: next });
-    toast.success("Meal saved on the shared board.");
+    try {
+      const next = await updateSharedMeal(
+        plan.id,
+        day,
+        slot,
+        patch,
+        plan.version,
+      );
+      setPlan({ ...plan, plan: next, version: plan.version + 1 });
+      toast.success("Meal saved on the shared board.");
+    } catch (err) {
+      if (err instanceof PlanConflictError) {
+        const fresh = await loadOnePublicPlan(plan.id, userId);
+        if (fresh) setPlan(fresh);
+      }
+      throw err;
+    }
   };
 
   const canEditPlan =

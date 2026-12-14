@@ -18,7 +18,15 @@ export interface PublicPlan {
   photo_url: string | null;
   tags: string[];
   view_count: number;
+  version: number;
   liked: boolean;
+}
+
+export class PlanConflictError extends Error {
+  constructor() {
+    super("Another cook saved first. Your edit was not saved. The board now shows their change.");
+    this.name = "PlanConflictError";
+  }
 }
 
 export const BOARD_PAGE_SIZE = 12;
@@ -65,7 +73,7 @@ export async function loadPublicPlans(
   const sortKey = sort === "loved" ? "like_count" : sort === "trending" ? "view_count" : "created_at";
   let query = sb
     .from("shared_plans")
-    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count")
+    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count, version")
     .is("hidden_at", null);
   const previous = cursor ? decodeBoardCursor(cursor) : null;
   if (previous) {
@@ -143,6 +151,7 @@ export async function loadPublicPlans(
       photo_url: typeof r.photo_url === "string" && r.photo_url ? r.photo_url : null,
       tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
       view_count: Number(r.view_count ?? 0),
+      version: Number(r.version ?? 1),
       liked: liked.has(String(r.id)),
     })),
     nextCursor,
@@ -157,7 +166,7 @@ export async function loadOnePublicPlan(
   if (!sb) return null;
   const { data, error } = await sb
     .from("shared_plans")
-    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count")
+    .select("id, created_at, title, plan, like_count, user_id, visibility, photo_url, tags, view_count, version")
     .eq("id", id)
     .is("hidden_at", null)
     .maybeSingle();
@@ -196,6 +205,7 @@ export async function loadOnePublicPlan(
     photo_url: typeof row.photo_url === "string" && row.photo_url ? row.photo_url : null,
     tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
     view_count: Number(row.view_count ?? 0),
+    version: Number(row.version ?? 1),
     liked,
   };
 }
@@ -320,6 +330,7 @@ export async function updateSharedMeal(
   day: number,
   slot: "breakfast" | "lunch" | "dinner",
   patch: { name: string; description: string },
+  expectedVersion: number,
 ): Promise<MealPlanResult> {
   const sb = db();
   if (!sb) throw new Error("Storage not configured.");
@@ -349,11 +360,14 @@ export async function updateSharedMeal(
         : item,
     ),
   };
-  const { error: writeError } = await sb
+  const { data: written, error: writeError } = await sb
     .from("shared_plans")
-    .update({ plan: next })
-    .eq("id", planId);
+    .update({ plan: next, version: expectedVersion + 1 })
+    .eq("id", planId)
+    .eq("version", expectedVersion)
+    .select("id");
   if (writeError) throw new Error(writeError.message);
+  if (!written?.length) throw new PlanConflictError();
   return next;
 }
 

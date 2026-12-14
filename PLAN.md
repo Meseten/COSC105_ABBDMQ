@@ -82,6 +82,8 @@ Each item is backed by real code and a check. Status marks what is verified.
 | 95 | Shopping-line claims | `/community/[id]` | `plan_claims` table with owner/editor policies and claim controls | code complete; migration must be applied |
 | 96 | Live leftover prompt check | planner prompt | live Gemini call returned lunch "Leftover Chicken Adobo Fried Rice" using the leftover row | done |
 | 97 | Accessibility audit script | `ACCESSIBILITY-AUDIT.md` | 3 to 5 person task script, severity and pass rule | script ready; real audit still external |
+| 98 | Board edit version check | `/community/[id]` | each meal save names the version it started from; a stale save fails and the page reloads | code complete; live database migrations applied |
+| 99 | Notifications push webhook | Supabase `notifications` | insert trigger posts to `/api/push/notify`; secret read from Vault | live in the database; production route returns 503 until Vercel env vars are set |
 | 83 | Meal swap on a saved plan | `/saved` PlanView | `swapMeals()` trades two day/slot meals and persists the edited plan to `meal_plans` | done |
 | 84 | Leftovers and use-by dates | `/pantry`, Cook mode | `pantry_items.expires_on`, `is_leftover`, `leftover_of`; use-soon notice and "Keep a leftover portion" | code complete; migration must be applied |
 | 85 | Recipe import from a link | `/recipes`, `/api/recipes/import` | guarded server fetch (public hosts only, socket pinned to the checked address, rechecked redirects, 8 s, 1.5 MB) then the existing AI extractor | done; live Allrecipes page read, loopback and link-local addresses blocked. The AI extraction call was not run live |

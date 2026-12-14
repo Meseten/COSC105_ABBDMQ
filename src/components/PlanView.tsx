@@ -215,7 +215,7 @@ export default function PlanView({
         )}
         {onEditMeal && (
           <p className="mb-4 text-xs text-mute">
-            Group editing is on. A save replaces the last saved meal.
+            Group editing is on. If another cook saves first, your edit stops and the board reloads.
           </p>
         )}
         <ul className="flex flex-col gap-5">

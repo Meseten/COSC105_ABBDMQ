@@ -93,7 +93,7 @@ export async function loadSavedBoards(
 
   const { data: posts } = await sb
     .from("shared_plans")
-    .select("id, user_id, title, plan, like_count, created_at, visibility, photo_url, tags, view_count")
+    .select("id, user_id, title, plan, like_count, created_at, visibility, photo_url, tags, view_count, version")
     .in("id", ids)
     .in("visibility", ["public", "buddies"])
     .is("hidden_at", null);
@@ -147,6 +147,7 @@ export async function loadSavedBoards(
       photo_url: typeof p.photo_url === "string" && p.photo_url ? p.photo_url : null,
       tags: Array.isArray(p.tags) ? (p.tags as string[]) : [],
       view_count: Number(p.view_count ?? 0),
+      version: Number(p.version ?? 1),
       liked: liked.has(String(p.id)),
       cook_name: cooks.get(String(p.user_id))?.name ?? null,
       cook_avatar: cooks.get(String(p.user_id))?.avatar ?? null,

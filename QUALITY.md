@@ -140,8 +140,9 @@ Residual: no formal a11y audit with assistive-tech users yet; recommended before
   tests for private addresses, content type and size. The expiry nudge and the
   planner rule was checked with one live Gemini call: lunch came back as
   "Leftover Chicken Adobo Fried Rice" and used the leftover row. The household
-  plan read, shared tick, group meal edit and shopping-claim paths were not run
-  against a live database yet. A real accessibility audit script is in
+  plan read, shared tick, group meal edit and shopping-claim   paths are applied to the live database. The push webhook reached the production
+  route, but the route answered 503 because the Vercel project still lacks its env
+  vars. A real accessibility audit script is in
   `ACCESSIBILITY-AUDIT.md`; the audit itself needs outside participants.
 - Browser evidence on 2 December: the full Playwright run passed 31/44 against the
   production build. Two public failures were fixed (the guest sign-in link locator and

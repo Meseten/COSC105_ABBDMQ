@@ -46,6 +46,8 @@ earlier ones exist.
 | 32 | `20261205_household_sharing.sql` | household plan reads and shared grocery ticks |
 | 33 | `20261206_group_editing.sql` | seated group-board editors may save the shared plan |
 | 34 | `20261207_plan_claims.sql` | shopping-line claims for group boards |
+| 35 | `20261208_plan_versions.sql` | version column for group-board conflict checks |
+| 36 | `20261209_push_webhook.sql` | notifications trigger that calls the push route; secret lives in Vault |
 
 ## Manual apply
 
@@ -63,7 +65,11 @@ earlier ones exist.
    notification trigger for group-board invites. Then run
    `20261205_household_sharing.sql` and `20261206_group_editing.sql`; they add
    household plan reads, shared ticks and the group editor write policy. Run
-   `20261207_plan_claims.sql` last for the shopping-line claims.
+   `20261207_plan_claims.sql` for the shopping-line claims, then
+   `20261208_plan_versions.sql` and `20261209_push_webhook.sql`.
+
+   The push trigger reads `push_webhook_secret` from Supabase Vault. Create that
+   secret before the trigger can send anything.
 3. Read back the objects the file names: for example
    `select proname from pg_proc where proname in ('delete_my_account', 'enforce_write_cap');`
    and `select tgname from pg_trigger where tgname like 'write_cap_%';`.
